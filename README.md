@@ -2,7 +2,7 @@
 # PawAid 🐾
 A web app that helps low-income pet owners find affordable or free vet services.
 ## Live App
-👉 👉 https://paw-aid.vercel.app/
+👉 👉 https://pawaid-qjk4.vercel.app/
 
 ## Features
 
