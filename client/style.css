@@ -388,6 +388,11 @@ header p {
   color: #8c5a10;
 }
 
+.badge.resource-type {
+  background: #eef0f8;
+  color: #35416f;
+}
+
 .address,
 .phone {
   font-size: 0.9rem;
@@ -426,6 +431,23 @@ header p {
   color: #7a6658;
   font-style: italic;
   margin-top: 0.2rem;
+}
+
+.resource-eligibility {
+  margin-top: 0.55rem;
+}
+
+.admin-resource-details {
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.9rem;
+  background: rgba(239, 246, 241, 0.75);
+  border-left: 3px solid var(--brand);
+  border-radius: 8px;
+  font-size: 0.92rem;
+}
+
+.admin-resource-details p {
+  margin: 0.2rem 0;
 }
 
 

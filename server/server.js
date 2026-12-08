@@ -28,14 +28,19 @@ async function connectToDatabase() {
 }
 
 app.use("/api", async (req, res, next) => {
+  // Admin login only verifies credentials and signs a token; it does not use MongoDB.
+  // Keep every other API request behind the database connection.
+  if (req.method === "POST" && req.path === "/admin/login") {
+    return next();
+  }
+
   try {
     await connectToDatabase();
     next();
   } catch (error) {
-    console.error("MongoDB connection failed:", error.message);
+    console.error("MongoDB connection failed");
     res.status(500).json({
-      message: "Database connection failed",
-      error: error.message,
+      message: "Database connection failed"
     });
   }
 });

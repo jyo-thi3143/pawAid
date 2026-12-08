@@ -1,0 +1,1319 @@
+[
+  {
+    "name": "ASPCA Community Veterinary Clinic — East New York",
+    "organizationId": "aspca",
+    "resourceType": "COMMUNITY_VET_PROGRAM",
+    "locationType": "fixed",
+    "address": "464 New Lots Ave",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11207",
+    "phone": "844-692-7722",
+    "website": "https://clinic.aspca.org/locations/new-york-city",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "low_cost",
+      "income_qualified"
+    ],
+    "eligibility": "Appointment-based services for eligible Brooklyn residents; check current ZIP code and public-assistance requirements with ASPCA.",
+    "notes": "Basic and wellness care, vaccines, diagnostics, medication, and spay/neuter. Some services may have fees.",
+    "sourceUrls": [
+      "https://clinic.aspca.org/locations/new-york-city",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "ASPCA Community Veterinary Clinic — South Bronx",
+    "organizationId": "aspca",
+    "resourceType": "COMMUNITY_VET_PROGRAM",
+    "locationType": "fixed",
+    "address": "501 E 161st St",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10451",
+    "phone": "844-692-7722",
+    "website": "https://clinic.aspca.org/locations/new-york-city",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "low_cost",
+      "income_qualified"
+    ],
+    "eligibility": "Appointment-based services for eligible Bronx residents; check current ZIP code and public-assistance requirements with ASPCA.",
+    "notes": "Basic and wellness care, vaccines, diagnostics, medication, and spay/neuter. Some services may have fees.",
+    "sourceUrls": [
+      "https://clinic.aspca.org/locations/new-york-city",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "ASPCA Community Veterinary Clinic — Long Island City",
+    "organizationId": "aspca",
+    "resourceType": "COMMUNITY_VET_PROGRAM",
+    "locationType": "fixed",
+    "address": "36-02 14th St",
+    "city": "Long Island City",
+    "state": "NY",
+    "zip": "11106",
+    "phone": "844-692-7722",
+    "website": "https://clinic.aspca.org/clinics/new-york-city/long-island-city",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "microchip",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "free",
+      "income_qualified"
+    ],
+    "eligibility": "Eligible Queens residents in listed ZIP codes who provide proof of qualifying public assistance; confirm current criteria with ASPCA.",
+    "notes": "ASPCA lists exams, spay/neuter and vaccinations as free for eligible clients and microchips at $10. Some other services may have fees.",
+    "sourceUrls": [
+      "https://clinic.aspca.org/clinics/new-york-city/long-island-city"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "ASPCA Mobile Spay/Neuter",
+    "organizationId": "aspca",
+    "resourceType": "MOBILE_CLINIC",
+    "locationType": "mobile",
+    "address": null,
+    "city": "New York",
+    "state": "NY",
+    "zip": null,
+    "phone": "844-692-7722",
+    "website": "https://www.aspca.org/nyc/aspca-veterinary-spayneuter-services-new-york-city/aspca-mobile-spayneuter-services",
+    "services": [
+      "spay",
+      "neuter",
+      "vaccines"
+    ],
+    "costType": [
+      "free",
+      "low_cost"
+    ],
+    "eligibility": "Eligibility and service ZIP codes vary by clinic schedule; join the ASPCA waitlist and check current requirements.",
+    "notes": "Serves NYC neighborhoods through mobile units. The appointment process provides the specific event location; no permanent clinic address is listed here.",
+    "sourceUrls": [
+      "https://www.aspca.org/nyc/aspca-veterinary-spayneuter-services-new-york-city/aspca-mobile-spayneuter-services",
+      "https://www.nyc.gov/site/doh/health/health-topics/low-cost-spay-and-neuter-clinics.page"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "ACC Community Pets Program",
+    "organizationId": "animal-care-centers-nyc",
+    "resourceType": "COMMUNITY_VET_PROGRAM",
+    "locationType": "service_area",
+    "address": null,
+    "city": "New York",
+    "state": "NY",
+    "zip": null,
+    "phone": null,
+    "website": "https://www.nycacc.org/programs/community-resources/",
+    "services": [
+      "vaccines",
+      "microchip",
+      "spay",
+      "neuter"
+    ],
+    "costType": [
+      "free"
+    ],
+    "eligibility": "Contact ACC to confirm event eligibility, schedule, and participating locations.",
+    "notes": "Free pop-up vaccine and microchip clinics are held in the Bronx and Queens. ACC can also connect pet owners to partner spay/neuter appointments. Event locations vary; this is not a fixed-address clinic.",
+    "sourceUrls": [
+      "https://www.nycacc.org/programs/community-resources/",
+      "https://portal.311.nyc.gov/article/?kanumber=KA-02947"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Flatbush Vet",
+    "organizationId": "flatbush-vet",
+    "resourceType": "LOW_COST_CLINIC",
+    "locationType": "fixed",
+    "address": "1460 Flatbush Avenue",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11210",
+    "phone": "718-619-8009",
+    "website": "https://www.flatbushvet.org/services/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "microchip",
+      "diagnostics"
+    ],
+    "costType": [
+      "low_cost",
+      "discounted"
+    ],
+    "eligibility": "Reduced-cost spay/neuter rates are available to approved rescuers and owned pets in specified ZIP codes; other subsidized options may be available by inquiry.",
+    "notes": "Published prices vary by service. Flatbush Vet is not an emergency clinic; contact it for current prices and eligibility.",
+    "sourceUrls": [
+      "https://www.flatbushvet.org/services/",
+      "https://www.flatbushvet.org/contact"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Queens Low Cost Veterinary Center",
+    "organizationId": "queens-low-cost-veterinary-center",
+    "resourceType": "LOW_COST_CLINIC",
+    "locationType": "fixed",
+    "address": "28-27 Steinway Street",
+    "city": "Astoria",
+    "state": "NY",
+    "zip": "11103",
+    "phone": "718-685-2332",
+    "website": "https://queensvet.online/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "dental",
+      "emergency",
+      "microchip",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Contact clinic to confirm current appointment requirements and pricing.",
+    "notes": "The clinic publishes prices for exams, vaccines, spay/neuter, dental, and other care. A second call/text number is listed on the official site: 646-994-7962.",
+    "sourceUrls": [
+      "https://queensvet.online/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Astoria Animal Society",
+    "organizationId": "astoria-animal-society",
+    "resourceType": "LOW_COST_CLINIC",
+    "locationType": "fixed",
+    "address": "30-89 38th Street LE",
+    "city": "Astoria",
+    "state": "NY",
+    "zip": "11103",
+    "phone": "718-752-1488",
+    "website": "https://astoriaanimals.com/services/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "dental",
+      "microchip",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Contact clinic to confirm current services, appointment requirements, and prices.",
+    "notes": "Official site lists wellness, vaccines, surgery, dentistry, diagnostics, and pharmacy. ACC identifies the provider as a low-cost resource.",
+    "sourceUrls": [
+      "https://astoriaanimals.com/services/",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Positive Tails",
+    "organizationId": "positive-tails",
+    "resourceType": "FINANCIAL_ASSISTANCE",
+    "locationType": "service_area",
+    "address": null,
+    "city": "New York",
+    "state": "NY",
+    "zip": null,
+    "phone": null,
+    "website": "https://www.positivetails.org/apply/",
+    "services": [
+      "spay",
+      "neuter"
+    ],
+    "costType": [
+      "financial_assistance"
+    ],
+    "eligibility": "Emergency assistance is limited to NYC five-borough residents and requires a veterinary estimate and proof of financial need. Grant approval and funds are not guaranteed.",
+    "notes": "Financial-assistance organization, not a clinic. Its application page also accepts requests for low-cost or no-charge spay/neuter services.",
+    "sourceUrls": [
+      "https://www.positivetails.org/apply/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "NY SAVE",
+    "organizationId": "ny-save",
+    "resourceType": "FINANCIAL_ASSISTANCE",
+    "locationType": "service_area",
+    "address": null,
+    "city": "New York",
+    "state": "NY",
+    "zip": null,
+    "phone": "917-669-7281",
+    "website": "https://www.nysave.org/pet-owners/emergency-funding/",
+    "services": [
+      "emergency"
+    ],
+    "costType": [
+      "financial_assistance"
+    ],
+    "eligibility": "Emergency funding is subject to program rules, NYC residency and income requirements, and exhausted alternative funding options. Preventive care is excluded from the Hospital Partnership Program.",
+    "notes": "Financial-assistance organization, not a clinic. Mailing address listed by NY SAVE: P.O. Box 113, New York, NY 10024.",
+    "sourceUrls": [
+      "https://www.nysave.org/pet-owners/emergency-funding/",
+      "https://www.nysave.org/hospitals/program-guidelines/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "NY SAVE Partner Hospital — Jacobson Veterinary Clinic",
+    "organizationId": "ny-save-partners",
+    "resourceType": "OTHER_ANIMAL_WELFARE_VET_RESOURCE",
+    "locationType": "fixed",
+    "address": "291 Kings Highway",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11223",
+    "phone": "718-376-8957",
+    "website": "https://www.drlindapetvet.com/",
+    "services": [],
+    "costType": [
+      "financial_assistance"
+    ],
+    "eligibility": "NY SAVE assistance is conditional on program eligibility and case approval; contact the hospital and NY SAVE.",
+    "notes": "NY SAVE Hospital Partnership Program participant. This does not establish that the clinic's general prices are low-cost.",
+    "sourceUrls": [
+      "https://www.nysave.org/pet-owners/emergency-funding/",
+      "https://www.drlindapetvet.com/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "NY SAVE Partner Hospital — Heart of Harlem Veterinary Clinic",
+    "organizationId": "ny-save-partners",
+    "resourceType": "OTHER_ANIMAL_WELFARE_VET_RESOURCE",
+    "locationType": "fixed",
+    "address": "2143 Adam Clayton Powell Jr. Blvd",
+    "city": "New York",
+    "state": "NY",
+    "zip": "10027",
+    "phone": "212-280-3700",
+    "website": "https://www.heartofharlemveterinaryclinic.com/",
+    "services": [],
+    "costType": [
+      "financial_assistance"
+    ],
+    "eligibility": "NY SAVE assistance is conditional on program eligibility and case approval; contact the hospital and NY SAVE.",
+    "notes": "NY SAVE Hospital Partnership Program participant. This does not establish that the clinic's general prices are low-cost.",
+    "sourceUrls": [
+      "https://www.nysave.org/pet-owners/emergency-funding/",
+      "https://www.heartofharlemveterinaryclinic.com/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "NY SAVE Partner Hospital — Liberty Animal Clinic",
+    "organizationId": "ny-save-partners",
+    "resourceType": "OTHER_ANIMAL_WELFARE_VET_RESOURCE",
+    "locationType": "fixed",
+    "address": "92-12 Liberty Ave",
+    "city": "Ozone Park",
+    "state": "NY",
+    "zip": "11417",
+    "phone": "718-738-6666",
+    "website": "https://www.gatewayvetshop.com/",
+    "services": [],
+    "costType": [
+      "financial_assistance"
+    ],
+    "eligibility": "NY SAVE assistance is conditional on program eligibility and case approval; contact the hospital and NY SAVE.",
+    "notes": "NY SAVE Hospital Partnership Program participant. This does not establish that the clinic's general prices are low-cost.",
+    "sourceUrls": [
+      "https://www.nysave.org/pet-owners/emergency-funding/",
+      "https://www.gatewayvetshop.com/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "NY SAVE Partner Hospital — Northside Animal Hospital",
+    "organizationId": "ny-save-partners",
+    "resourceType": "OTHER_ANIMAL_WELFARE_VET_RESOURCE",
+    "locationType": "fixed",
+    "address": "773 Post Ave",
+    "city": "Staten Island",
+    "state": "NY",
+    "zip": "10310",
+    "phone": "718-981-4445",
+    "website": "https://www.nahnyc.com/",
+    "services": [],
+    "costType": [
+      "financial_assistance"
+    ],
+    "eligibility": "NY SAVE assistance is conditional on program eligibility and case approval; contact the hospital and NY SAVE.",
+    "notes": "NY SAVE Hospital Partnership Program participant. This does not establish that the clinic's general prices are low-cost.",
+    "sourceUrls": [
+      "https://www.nysave.org/pet-owners/emergency-funding/",
+      "https://www.nahnyc.com/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "NY SAVE Partner Hospital — Noah’s Ark Veterinary Practice",
+    "organizationId": "ny-save-partners",
+    "resourceType": "OTHER_ANIMAL_WELFARE_VET_RESOURCE",
+    "locationType": "fixed",
+    "address": "2974 Quentin Road",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11229",
+    "phone": "718-253-7387",
+    "website": "https://www.noahsarkvets.com/",
+    "services": [],
+    "costType": [
+      "financial_assistance"
+    ],
+    "eligibility": "NY SAVE assistance is conditional on program eligibility and case approval; contact the hospital and NY SAVE.",
+    "notes": "NY SAVE Hospital Partnership Program participant. This does not establish that the clinic's general prices are low-cost.",
+    "sourceUrls": [
+      "https://www.nysave.org/pet-owners/emergency-funding/",
+      "https://www.noahsarkvets.com/"
+    ],
+    "verifiedAt": "2026-11-26",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Animal Clinic of Bay Ridge",
+    "organizationId": "animal-clinic-of-bay-ridge",
+    "resourceType": "LOW_COST_CLINIC",
+    "locationType": "fixed",
+    "address": "689 86th St",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11228",
+    "phone": "718-833-0700",
+    "website": "https://www.animalclinicofbayridgebrooklyn.net/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "microchip",
+      "diagnostics",
+      "dental",
+      "medication"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Contact clinic to confirm current services and prices.",
+    "notes": "Clinic describes its veterinary care as affordable and lists routine care and medical services. Call to confirm current walk-in availability.",
+    "sourceUrls": [
+      "https://www.animalclinicofbayridgebrooklyn.net/",
+      "https://www.nycacc.org/wp-content/uploads/2025/01/ACC-LowCostVetResources-UpdatedJan2025.pdf"
+    ],
+    "verifiedAt": "2026-12-07",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Value Veterinary Clinic",
+    "organizationId": "value-veterinary-clinic",
+    "resourceType": "LOW_COST_CLINIC",
+    "locationType": "fixed",
+    "address": "2074 Cross Bronx Expressway",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10472",
+    "phone": "718-822-7387",
+    "website": "https://valuevethospital.com/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "dental",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Contact clinic for current services and pricing.",
+    "notes": "ACC lists the clinic as a lower-cost veterinary resource. Official site confirms address, phone and routine/surgical veterinary services.",
+    "sourceUrls": [
+      "https://valuevethospital.com/about-us/",
+      "https://www.nycacc.org/wp-content/uploads/2025/01/ACC-LowCostVetResources-UpdatedJan2025.pdf"
+    ],
+    "verifiedAt": "2026-12-07",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Bronx Veterinary Center — Eastchester Road",
+    "organizationId": "bronx-veterinary-center",
+    "resourceType": "COMMUNITY_VET_PROGRAM",
+    "locationType": "fixed",
+    "address": "1640 Eastchester Rd",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10461",
+    "phone": "718-215-7387",
+    "website": "https://bronxvetcenter.com/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "emergency",
+      "dental",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "discounted",
+      "financial_assistance"
+    ],
+    "eligibility": "Reduced-cost services and discounts depend on partner program eligibility and availability; contact the clinic or assistance partner.",
+    "notes": "Separate clinic location. The clinic documents low-cost spay/neuter and reduced-cost emergency care through community partners, including Positive Tails and ACC surrender prevention.",
+    "sourceUrls": [
+      "https://bronxvetcenter.com/community-involvement/",
+      "https://bronxvetcenter.com/contact/"
+    ],
+    "verifiedAt": "2026-12-07",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vet Wheels Mobile Clinic — Brooklyn",
+    "organizationId": "vet-wheels",
+    "resourceType": "MOBILE_CLINIC",
+    "locationType": "event",
+    "address": "278 Knickerbocker Avenue (across from Maria Hernandez Park)",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11237",
+    "phone": "718-490-2412",
+    "website": "https://vetwheels.com/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "dental",
+      "diagnostics"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Contact/text Vet Wheels and join its waitlist; schedule and services vary by day.",
+    "notes": "Current official schedule identifies the Bushwick stop across from 278 Knickerbocker Avenue. Text before traveling.",
+    "sourceUrls": [
+      "https://vetwheels.com/",
+      "https://www.nycacc.org/wp-content/uploads/2025/01/ACC-LowCostVetResources-UpdatedJan2025.pdf"
+    ],
+    "verifiedAt": "2026-12-07",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vet Wheels Mobile Clinic — Queens",
+    "organizationId": "vet-wheels",
+    "resourceType": "MOBILE_CLINIC",
+    "locationType": "event",
+    "address": "94-15 Northern Blvd, near Junction Blvd",
+    "city": "Jackson Heights",
+    "state": "NY",
+    "zip": "11372",
+    "phone": "718-490-2412",
+    "website": "https://vetwheels.com/",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "dental",
+      "diagnostics"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Contact/text Vet Wheels and join its waitlist; schedule and services vary by day.",
+    "notes": "Current official schedule identifies the Corona/Queens stop at 94-15 Northern Blvd. Text before traveling.",
+    "sourceUrls": [
+      "https://vetwheels.com/",
+      "https://www.nycacc.org/wp-content/uploads/2025/01/ACC-LowCostVetResources-UpdatedJan2025.pdf"
+    ],
+    "verifiedAt": "2026-12-07",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Project Street Vet — New York City",
+    "organizationId": "project-street-vet",
+    "resourceType": "COMMUNITY_VET_PROGRAM",
+    "locationType": "service_area",
+    "address": null,
+    "city": "New York",
+    "state": "NY",
+    "zip": null,
+    "phone": null,
+    "website": "https://www.projectstreetvet.org/get-help",
+    "services": [
+      "checkup",
+      "vaccines",
+      "spay",
+      "neuter",
+      "diagnostics",
+      "medication"
+    ],
+    "costType": [
+      "free",
+      "financial_assistance"
+    ],
+    "eligibility": "Exclusively for pet families experiencing homelessness or housing vulnerability in NYC; service availability varies by program and location.",
+    "notes": "Provides free veterinary care through community clinics and street outreach; no public fixed clinic address.",
+    "sourceUrls": [
+      "https://www.projectstreetvet.org/get-help"
+    ],
+    "verifiedAt": "2026-12-07",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Union Square",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "44 Union Square E",
+    "city": "New York",
+    "state": "NY",
+    "zip": "10003",
+    "phone": "212-895-9851",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/new-york",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/new-york",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Upper West Side",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "2475 Broadway",
+    "city": "New York",
+    "state": "NY",
+    "zip": "10025",
+    "phone": "212-877-1270",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/new-york",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/new-york",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Turtle Bay",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "991 Second Ave",
+    "city": "New York",
+    "state": "NY",
+    "zip": "10022",
+    "phone": "212-593-7213",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/new-york",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/new-york",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Upper East Side",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "1280 Lexington Ave",
+    "city": "New York",
+    "state": "NY",
+    "zip": "10028",
+    "phone": "212-369-7903",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/new-york",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/new-york",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Gateway",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "528 Gateway Dr",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11239",
+    "phone": "718-647-2604",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Park Slope",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "81 Seventh Ave",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11217",
+    "phone": "718-230-5059",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Bensonhurst",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "2601 86th St",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11223",
+    "phone": "718-266-1206",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Old Mill Basin",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "2343 Utica Ave",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11234",
+    "phone": "718-338-3896",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Sunset Park",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "241 37th St",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11232",
+    "phone": "718-666-4019",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Sheepshead Bay",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "1610 Ave Y",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11235",
+    "phone": "718-743-2147",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/brooklyn",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Kingsbridge",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "193 W 237th St",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10463",
+    "phone": "718-796-0604",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/bronx",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/bronx",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Throggs Neck",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "815 Hutchinson River Pkwy",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10465",
+    "phone": "718-239-2715",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/bronx",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/bronx",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Gun Hill",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "1750 E Gun Hill Rd",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10469",
+    "phone": "718-530-7334",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/bronx",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/bronx",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Charleston",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "165 Bricktown Way",
+    "city": "Staten Island",
+    "state": "NY",
+    "zip": "10309",
+    "phone": "718-569-3011",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/staten-island",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/staten-island",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Howard Beach",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "157-20 Cross Bay Blvd",
+    "city": "Queens",
+    "state": "NY",
+    "zip": "11414",
+    "phone": "718-845-3331",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/queens",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/queens",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — East Elmhurst",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "7507 31st Ave",
+    "city": "Queens",
+    "state": "NY",
+    "zip": "11370",
+    "phone": "718-446-1061",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/queens",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/queens",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — College Point",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "13311 20th Ave",
+    "city": "Queens",
+    "state": "NY",
+    "zip": "11356",
+    "phone": "718-321-1295",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/queens",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/queens",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Rego Park (Metropolitan Ave)",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "9111 Metropolitan Ave",
+    "city": "Queens",
+    "state": "NY",
+    "zip": "11374",
+    "phone": "718-830-6261",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/queens",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/queens",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Rego Park",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "6135 Junction Blvd",
+    "city": "Queens",
+    "state": "NY",
+    "zip": "11374",
+    "phone": "718-289-1000",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/queens",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/queens",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Vetco Vaccination Clinic — Little Neck",
+    "organizationId": "petco-vetco",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "fixed",
+    "address": "25451 Horace Harding Expy",
+    "city": "Queens",
+    "state": "NY",
+    "zip": "11362",
+    "phone": "718-225-0342",
+    "website": "https://stores.petco.com/vaccination-clinics/ny/queens",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Appointment required; check the official clinic locator for current schedule and vaccine availability.",
+    "notes": "Low-cost vaccination clinic service only; not a full-service veterinary clinic. ACC identifies Vetco as low-cost vaccines with no exam fee. Confirm current pricing and appointment availability with Petco.",
+    "sourceUrls": [
+      "https://stores.petco.com/vaccination-clinics/ny/queens",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "VIP Petcare Community Clinic — Whole Pets Market — Bronx",
+    "organizationId": "vip-petcare",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "event",
+    "address": "2175 White Plains Rd",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10462",
+    "phone": null,
+    "website": "https://locations.vippetcare.com/ny/bronx/2175-white-plains-rd/4697/",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Community clinic appointments; consult the official location page for current schedule, prices, and available services.",
+    "notes": "Low-cost community vaccination clinic service at a host pet retailer; not a full-service veterinary clinic. Published VIP vaccine pricing is below typical hospital visit costs; confirm current prices and schedule before travel.",
+    "sourceUrls": [
+      "https://locations.vippetcare.com/ny/bronx/2175-white-plains-rd/4697/",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "VIP Petcare Community Clinic — Wonder Pets — Bronx",
+    "organizationId": "vip-petcare",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "event",
+    "address": "888 E Tremont Ave",
+    "city": "Bronx",
+    "state": "NY",
+    "zip": "10460",
+    "phone": null,
+    "website": "https://locations.vippetcare.com/ny/bronx/888-e-tremont-ave/6339/",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Community clinic appointments; consult the official location page for current schedule, prices, and available services.",
+    "notes": "Low-cost community vaccination clinic service at a host pet retailer; not a full-service veterinary clinic. Published VIP vaccine pricing is below typical hospital visit costs; confirm current prices and schedule before travel.",
+    "sourceUrls": [
+      "https://locations.vippetcare.com/ny/bronx/888-e-tremont-ave/6339/",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "VIP Petcare Community Clinic — Whole Pets Market — Brooklyn",
+    "organizationId": "vip-petcare",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "event",
+    "address": "1216 Fulton St",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11216",
+    "phone": null,
+    "website": "https://locations.vippetcare.com/ny/brooklyn/1216-fulton-st/4696/",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Community clinic appointments; consult the official location page for current schedule, prices, and available services.",
+    "notes": "Low-cost community vaccination clinic service at a host pet retailer; not a full-service veterinary clinic. Published VIP vaccine pricing is below typical hospital visit costs; confirm current prices and schedule before travel.",
+    "sourceUrls": [
+      "https://locations.vippetcare.com/ny/brooklyn/1216-fulton-st/4696/",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "VIP Petcare Community Clinic — My Natural Pet — Brooklyn",
+    "organizationId": "vip-petcare",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "event",
+    "address": "8318 5th Ave",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11209",
+    "phone": null,
+    "website": "https://locations.vippetcare.com/ny/brooklyn/8318-5th-ave/5116/",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Community clinic appointments; consult the official location page for current schedule, prices, and available services.",
+    "notes": "Low-cost community vaccination clinic service at a host pet retailer; not a full-service veterinary clinic. Published VIP vaccine pricing is below typical hospital visit costs; confirm current prices and schedule before travel.",
+    "sourceUrls": [
+      "https://locations.vippetcare.com/ny/brooklyn/8318-5th-ave/5116/",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "VIP Petcare Community Clinic — All in 1 Petshop — Brooklyn",
+    "organizationId": "vip-petcare",
+    "resourceType": "VACCINE_CLINIC",
+    "locationType": "event",
+    "address": "846 Manhattan Ave",
+    "city": "Brooklyn",
+    "state": "NY",
+    "zip": "11222",
+    "phone": null,
+    "website": "https://locations.vippetcare.com/ny/brooklyn/846-manhattan-ave/4779/",
+    "services": [
+      "vaccines"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Community clinic appointments; consult the official location page for current schedule, prices, and available services.",
+    "notes": "Low-cost community vaccination clinic service at a host pet retailer; not a full-service veterinary clinic. Published VIP vaccine pricing is below typical hospital visit costs; confirm current prices and schedule before travel.",
+    "sourceUrls": [
+      "https://locations.vippetcare.com/ny/brooklyn/846-manhattan-ave/4779/",
+      "https://www.nycacc.org/wp-content/uploads/2025/04/ACC-LowCostVet-April2025.pdf"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Friends of Animals Spay/Neuter Certificate Program — NYC",
+    "organizationId": "friends-of-animals",
+    "resourceType": "SPAY_NEUTER_PROGRAM",
+    "locationType": "service_area",
+    "address": null,
+    "city": "New York",
+    "state": "NY",
+    "zip": null,
+    "phone": null,
+    "website": "https://friendsofanimals.org/get-a-certificate/",
+    "services": [
+      "spay",
+      "neuter"
+    ],
+    "costType": [
+      "low_cost"
+    ],
+    "eligibility": "Purchase/use eligibility and participating veterinarians vary; check current program terms and locate a participating veterinarian before purchasing a certificate.",
+    "notes": "Service-area certificate program, not a NYC clinic and no physical address is represented. NYC Health lists the certificate program among low-cost spay/neuter resources; FoA explains certificate use and participating veterinarians.",
+    "sourceUrls": [
+      "https://www.nyc.gov/site/doh/health/health-topics/low-cost-spay-and-neuter-clinics.page",
+      "https://friendsofanimals.org/get-a-certificate/",
+      "https://friendsofanimals.org/for-vets/"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  },
+  {
+    "name": "Animal Care Centers of NYC — Low-Cost End-of-Life Service",
+    "organizationId": "animal-care-centers-nyc",
+    "resourceType": "COMMUNITY_VET_PROGRAM",
+    "locationType": "service_area",
+    "address": null,
+    "city": "New York",
+    "state": "NY",
+    "zip": null,
+    "phone": "212-788-4000",
+    "website": "https://www.nycacc.org/services/end-of-life/",
+    "services": [],
+    "costType": [
+      "low_cost",
+      "income_qualified"
+    ],
+    "eligibility": "For income-limited NYC pet owners; contact ACC to confirm current eligibility, cost, and appointment process.",
+    "notes": "Low-cost end-of-life service program, not a general clinic listing. No fixed service address is published on the program page.",
+    "sourceUrls": [
+      "https://www.nycacc.org/services/end-of-life/",
+      "https://www.nyc.gov/site/animalwelfare/resources/support-for-people-with-pets.page"
+    ],
+    "verifiedAt": "2026-12-08",
+    "verificationStatus": "verified"
+  }
+]

@@ -272,7 +272,13 @@ router.post("/", async (req, res) => {
 
     // Create the new listing
     // isApproved will be false by default
-    const newVet = new Vet(req.body);
+    const newVet = new Vet({
+      ...req.body,
+      isApproved: false,
+      isDeleted: false,
+      verificationStatus: "unverified",
+      verifiedAt: null
+    });
 
     const savedVet = await newVet.save();
 

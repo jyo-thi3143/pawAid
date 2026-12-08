@@ -21,6 +21,83 @@ const clearBtn        = document.getElementById("clear-btn");
 const submitForm      = document.getElementById("submit-form");
 const formMessage     = document.getElementById("form-message");
 
+const RESOURCE_TYPE_LABELS = {
+  FULL_SERVICE_CLINIC: "Full-service clinic",
+  LOW_COST_CLINIC: "Low-cost clinic",
+  VACCINE_CLINIC: "Vaccine clinic",
+  SPAY_NEUTER_PROGRAM: "Spay/neuter program",
+  MOBILE_CLINIC: "Mobile clinic",
+  COMMUNITY_VET_PROGRAM: "Community veterinary program",
+  FINANCIAL_ASSISTANCE: "Financial assistance",
+  OTHER_ANIMAL_WELFARE_VET_RESOURCE: "Animal-welfare veterinary resource"
+};
+
+const COST_TYPE_LABELS = {
+  free: "Free services (see details)",
+  low_cost: "Low-cost",
+  sliding_scale: "Sliding scale",
+  income_qualified: "Income-qualified",
+  discounted: "Discounted services",
+  financial_assistance: "Financial assistance",
+  unknown: "Cost details unverified"
+};
+
+const SERVICE_LABELS = {
+  vaccines: "Vaccines",
+  spay: "Spay",
+  neuter: "Neuter",
+  checkup: "Checkup",
+  dental: "Dental",
+  emergency: "Urgent/emergency care",
+  microchip: "Microchip",
+  diagnostics: "Diagnostics",
+  medication: "Medication"
+};
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function safeHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function displayCostTypes(vet) {
+  const costTypes = Array.isArray(vet.costType) && vet.costType.length
+    ? vet.costType.filter(type => type !== "unknown")
+    : [];
+
+  if (!costTypes.length) return COST_TYPE_LABELS.unknown;
+
+  const labels = [];
+  if (costTypes.includes("free")) {
+    labels.push(
+      costTypes.includes("income_qualified") || vet.eligibility
+        ? "Free for eligible clients"
+        : "Free services (details below)"
+    );
+  }
+
+  const otherLabels = costTypes
+    .filter(type => type !== "free")
+    .map(type => COST_TYPE_LABELS[type] || COST_TYPE_LABELS.unknown);
+
+  return [...new Set([
+    ...labels,
+    ...otherLabels
+  ])].join(" · ");
+}
+
 // ============================================================
 // NAVIGATION — Switch between PawAid views
 // ============================================================
@@ -107,38 +184,47 @@ function displayVets(vets) {
     <div class="vet-card">
 
       <div class="card-header">
-        <h3>${vet.name}</h3>
-
-        ${vet.isFree
-          ? '<span class="badge free">FREE</span>'
-          : '<span class="badge affordable">Affordable</span>'
-        }
+        <h3>${escapeHtml(vet.name)}</h3>
+        <span class="badge resource-type">
+          ${escapeHtml(RESOURCE_TYPE_LABELS[vet.resourceType] || "Resource type unverified")}
+        </span>
+        <span class="badge affordable">${escapeHtml(displayCostTypes(vet))}</span>
       </div>
 
-      <p class="address">
-        📍 ${vet.address}, ${vet.city}, ${vet.state} ${vet.zip}
-      </p>
+      ${(vet.address || vet.city || vet.state || vet.zip)
+        ? `<p class="address">📍 ${[
+            vet.address,
+            [vet.city, vet.state, vet.zip].filter(Boolean).join(" ")
+          ].filter(Boolean).map(escapeHtml).join(", ")}</p>`
+        : ""
+      }
 
-      <p class="phone">📞 ${vet.phone}</p>
+      ${vet.phone ? `<p class="phone">📞 ${escapeHtml(vet.phone)}</p>` : ""}
 
-      ${vet.website
-        ? `<p>
-             <a href="${vet.website}" target="_blank">
-               🌐 Visit Website
-             </a>
-           </p>`
+      ${safeHttpUrl(vet.website)
+        ? `<p><a href="${escapeHtml(safeHttpUrl(vet.website))}" target="_blank" rel="noopener noreferrer">🌐 Visit Website</a></p>`
         : ""
       }
 
       <div class="services">
-        ${vet.services
-          .map(s => `<span class="service-tag">${s}</span>`)
+        ${(vet.services || [])
+          .map(service => `<span class="service-tag">${escapeHtml(SERVICE_LABELS[service] || service)}</span>`)
           .join("")
         }
       </div>
 
       ${vet.notes
-        ? `<p class="notes">📝 ${vet.notes}</p>`
+        ? `<p class="notes">📝 ${escapeHtml(vet.notes)}</p>`
+        : ""
+      }
+
+      ${vet.eligibility
+        ? `<p class="resource-eligibility"><strong>Eligibility:</strong> ${escapeHtml(vet.eligibility)}</p>`
+        : ""
+      }
+
+      ${Array.isArray(vet.sourceUrls) && safeHttpUrl(vet.sourceUrls[0])
+        ? `<p><a href="${escapeHtml(safeHttpUrl(vet.sourceUrls[0]))}" target="_blank" rel="noopener noreferrer">Source / Learn more</a></p>`
         : ""
       }
 

@@ -22,6 +22,80 @@ const profileUsername = document.getElementById("profile-username");
 const adminNavLinks = document.querySelectorAll(".admin-nav-link");
 const adminPages = document.querySelectorAll(".admin-page");
 
+const RESOURCE_TYPE_LABELS = {
+  FULL_SERVICE_CLINIC: "Full-service clinic",
+  LOW_COST_CLINIC: "Low-cost clinic",
+  VACCINE_CLINIC: "Vaccine clinic",
+  SPAY_NEUTER_PROGRAM: "Spay/neuter program",
+  MOBILE_CLINIC: "Mobile clinic",
+  COMMUNITY_VET_PROGRAM: "Community veterinary program",
+  FINANCIAL_ASSISTANCE: "Financial assistance",
+  OTHER_ANIMAL_WELFARE_VET_RESOURCE: "Animal-welfare veterinary resource"
+};
+
+const COST_TYPE_LABELS = {
+  free: "Free",
+  low_cost: "Low-cost",
+  sliding_scale: "Sliding scale",
+  income_qualified: "Income-qualified",
+  discounted: "Discounted",
+  financial_assistance: "Financial assistance",
+  unknown: "Unknown"
+};
+
+const SERVICE_LABELS = {
+  vaccines: "Vaccines",
+  spay: "Spay",
+  neuter: "Neuter",
+  checkup: "Checkup",
+  dental: "Dental",
+  emergency: "Urgent/emergency care",
+  microchip: "Microchip",
+  diagnostics: "Diagnostics",
+  medication: "Medication"
+};
+
+function adminSourceLink(url) {
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (!["http:", "https:"].includes(parsed.protocol)) return "";
+    return `<a href="${escapeHtml(parsed.href)}" target="_blank" rel="noopener noreferrer">Source</a>`;
+  } catch {
+    return "";
+  }
+}
+
+function adminResourceDetails(vet) {
+  const type = RESOURCE_TYPE_LABELS[vet.resourceType] || "Unclassified";
+  const costTypes = Array.isArray(vet.costType) && vet.costType.length
+    ? vet.costType.map(value => COST_TYPE_LABELS[value] || value).join(", ")
+    : "Unknown";
+  const verifiedDate = vet.verifiedAt
+    ? String(vet.verifiedAt).slice(0, 10)
+    : "Not recorded";
+  const status = vet.verificationStatus || "unverified";
+  const sources = (Array.isArray(vet.sourceUrls) ? vet.sourceUrls : [])
+    .map(adminSourceLink)
+    .filter(Boolean)
+    .join(" · ") || "No source recorded";
+
+  return `
+    <div class="admin-resource-details">
+      <p><strong>Resource:</strong> ${escapeHtml(type)} (${escapeHtml(vet.locationType || "fixed")})</p>
+      <p><strong>Cost:</strong> ${escapeHtml(costTypes)}</p>
+      ${vet.eligibility ? `<p><strong>Eligibility:</strong> ${escapeHtml(vet.eligibility)}</p>` : ""}
+      <p><strong>Verification:</strong> ${escapeHtml(status)} · ${escapeHtml(verifiedDate)}</p>
+      <p><strong>Sources:</strong> ${sources}</p>
+    </div>
+  `;
+}
+
+function adminLocationLine(vet) {
+  const place = [vet.city, vet.state, vet.zip].filter(Boolean).join(" ");
+  const location = [vet.address, place].filter(Boolean).map(escapeHtml).join(", ");
+  return location ? `<p>📍 ${location}</p>` : "";
+}
+
 
 // ========================================
 // HELPER: GET ADMIN TOKEN
@@ -224,18 +298,15 @@ function displayPendingVets(vets) {
 
       <h3>${escapeHtml(vet.name)}</h3>
 
-      <p>
-        📍 ${escapeHtml(vet.address)},
-        ${escapeHtml(vet.city)},
-        ${escapeHtml(vet.state)}
-        ${escapeHtml(vet.zip)}
-      </p>
+      ${adminLocationLine(vet)}
 
-      <p>📞 ${escapeHtml(vet.phone)}</p>
+      ${vet.phone ? `<p>📞 ${escapeHtml(vet.phone)}</p>` : ""}
+
+      ${adminResourceDetails(vet)}
 
       <p>
         Services:
-        ${vet.services.map(service => escapeHtml(service)).join(", ")}
+        ${(vet.services || []).map(service => escapeHtml(SERVICE_LABELS[service] || service)).join(", ")}
       </p>
 
       ${
@@ -399,10 +470,10 @@ function displayDeletedVets(vets) {
   binContainer.innerHTML = vets.map(vet => `
     <div class="vet-card">
       <h3>${escapeHtml(vet.name)}</h3>
-      <p>${escapeHtml(vet.address)}</p>
-      <p>${escapeHtml(vet.city)}, ${escapeHtml(vet.state)} ${escapeHtml(vet.zip)}</p>
-      <p>${escapeHtml(vet.phone)}</p>
+      ${adminLocationLine(vet)}
+      ${vet.phone ? `<p>${escapeHtml(vet.phone)}</p>` : ""}
       ${vet.website ? `<p><a href="${escapeHtml(vet.website)}" target="_blank" rel="noopener noreferrer">Website</a></p>` : ""}
+      ${adminResourceDetails(vet)}
       <p><strong>Deleted listing</strong></p>
     <div class="bin-actions">
       <button onclick = "restoreVet('${vet._id}')">
@@ -486,14 +557,9 @@ function displayApprovedVets(vets) {
 
       <h3>${escapeHtml(vet.name)}</h3>
 
-      <p>
-        📍 ${escapeHtml(vet.address)},
-        ${escapeHtml(vet.city)},
-        ${escapeHtml(vet.state)}
-        ${escapeHtml(vet.zip)}
-      </p>
+      ${adminLocationLine(vet)}
 
-      <p>📞 ${escapeHtml(vet.phone)}</p>
+      ${vet.phone ? `<p>📞 ${escapeHtml(vet.phone)}</p>` : ""}
 
       ${
         vet.website
@@ -503,14 +569,10 @@ function displayApprovedVets(vets) {
 
       <p>
         Services:
-        ${vet.services.map(service => escapeHtml(service)).join(", ")}
+        ${(vet.services || []).map(service => escapeHtml(SERVICE_LABELS[service] || service)).join(", ")}
       </p>
 
-      ${
-        vet.isFree
-          ? `<p>💚 Free service</p>`
-          : ""
-      }
+      ${adminResourceDetails(vet)}
 
       ${
         vet.notes
@@ -558,6 +620,9 @@ async function editVet(id) {
       <div class="edit-form">
 
         <h3>✏️ Edit Veterinary Listing</h3>
+
+        <label for="edit-organization-id">Organization ID:</label>
+        <input type="text" id="edit-organization-id" value="${escapeHtml(vet.organizationId || "")}">
 
         <label for="edit-name">Clinic Name:</label>
         <input
@@ -609,6 +674,46 @@ async function editVet(id) {
           value="${escapeHtml(vet.website || "")}"
         >
 
+        <label for="edit-resource-type">Resource type:</label>
+        <select id="edit-resource-type">
+          <option value="" ${vet.resourceType ? "" : "selected"}>Unclassified</option>
+          ${Object.entries(RESOURCE_TYPE_LABELS).map(([value, label]) => `
+            <option value="${value}" ${vet.resourceType === value ? "selected" : ""}>${label}</option>
+          `).join("")}
+        </select>
+
+        <label for="edit-location-type">Location type:</label>
+        <select id="edit-location-type">
+          ${["fixed", "mobile", "event", "service_area"].map(value => `
+            <option value="${value}" ${(vet.locationType || "fixed") === value ? "selected" : ""}>${value.replace("_", " ")}</option>
+          `).join("")}
+        </select>
+
+        <fieldset>
+          <legend>Cost type:</legend>
+          <div class="checkbox-group">
+            ${Object.entries(COST_TYPE_LABELS).map(([value, label]) => `
+              <label><input type="checkbox" name="edit-cost-type" value="${value}" ${(vet.costType || ["unknown"]).includes(value) ? "checked" : ""}> ${label}</label>
+            `).join("")}
+          </div>
+        </fieldset>
+
+        <label for="edit-eligibility">Eligibility:</label>
+        <textarea id="edit-eligibility">${escapeHtml(vet.eligibility || "")}</textarea>
+
+        <label for="edit-verification-status">Verification status:</label>
+        <select id="edit-verification-status">
+          ${["verified", "needs_verification", "unverified"].map(value => `
+            <option value="${value}" ${(vet.verificationStatus || "unverified") === value ? "selected" : ""}>${value.replaceAll("_", " ")}</option>
+          `).join("")}
+        </select>
+
+        <label for="edit-verified-at">Verified date:</label>
+        <input type="date" id="edit-verified-at" value="${vet.verifiedAt ? escapeHtml(String(vet.verifiedAt).slice(0, 10)) : ""}">
+
+        <label for="edit-source-urls">Source URLs (one per line):</label>
+        <textarea id="edit-source-urls">${escapeHtml((vet.sourceUrls || []).join("\n"))}</textarea>
+
         <fieldset>
 
           <legend>Services:</legend>
@@ -618,8 +723,9 @@ async function editVet(id) {
             <label>
               <input
                 type="checkbox"
+                name="edit-service"
                 value="vaccines"
-                ${vet.services.includes("vaccines") ? "checked" : ""}
+                ${(vet.services || []).includes("vaccines") ? "checked" : ""}
               >
               Vaccines
             </label>
@@ -627,8 +733,9 @@ async function editVet(id) {
             <label>
               <input
                 type="checkbox"
+                name="edit-service"
                 value="spay"
-                ${vet.services.includes("spay") ? "checked" : ""}
+                ${(vet.services || []).includes("spay") ? "checked" : ""}
               >
               Spay
             </label>
@@ -636,8 +743,9 @@ async function editVet(id) {
             <label>
               <input
                 type="checkbox"
+                name="edit-service"
                 value="neuter"
-                ${vet.services.includes("neuter") ? "checked" : ""}
+                ${(vet.services || []).includes("neuter") ? "checked" : ""}
               >
               Neuter
             </label>
@@ -645,8 +753,9 @@ async function editVet(id) {
             <label>
               <input
                 type="checkbox"
+                name="edit-service"
                 value="checkup"
-                ${vet.services.includes("checkup") ? "checked" : ""}
+                ${(vet.services || []).includes("checkup") ? "checked" : ""}
               >
               Checkup
             </label>
@@ -654,8 +763,9 @@ async function editVet(id) {
             <label>
               <input
                 type="checkbox"
+                name="edit-service"
                 value="dental"
-                ${vet.services.includes("dental") ? "checked" : ""}
+                ${(vet.services || []).includes("dental") ? "checked" : ""}
               >
               Dental
             </label>
@@ -663,11 +773,16 @@ async function editVet(id) {
             <label>
               <input
                 type="checkbox"
+                name="edit-service"
                 value="emergency"
-                ${vet.services.includes("emergency") ? "checked" : ""}
+                ${(vet.services || []).includes("emergency") ? "checked" : ""}
               >
               Emergency
             </label>
+
+            <label><input type="checkbox" name="edit-service" value="microchip" ${(vet.services || []).includes("microchip") ? "checked" : ""}> Microchip</label>
+            <label><input type="checkbox" name="edit-service" value="diagnostics" ${(vet.services || []).includes("diagnostics") ? "checked" : ""}> Diagnostics</label>
+            <label><input type="checkbox" name="edit-service" value="medication" ${(vet.services || []).includes("medication") ? "checked" : ""}> Medication</label>
 
           </div>
 
@@ -715,12 +830,16 @@ async function saveVetChanges(id) {
   try {
 
     const checkedServices = document.querySelectorAll(
-      ".edit-form .checkbox-group input:checked"
+      '.edit-form input[name="edit-service"]:checked'
     );
 
     const services = Array.from(checkedServices).map(
       checkbox => checkbox.value
     );
+
+    const costType = Array.from(document.querySelectorAll(
+      '.edit-form input[name="edit-cost-type"]:checked'
+    )).map(input => input.value);
 
     const updatedVet = {
       name: document.getElementById("edit-name").value.trim(),
@@ -730,7 +849,16 @@ async function saveVetChanges(id) {
       zip: document.getElementById("edit-zip").value.trim(),
       phone: document.getElementById("edit-phone").value.trim(),
       website: document.getElementById("edit-website").value.trim(),
+      organizationId: document.getElementById("edit-organization-id").value.trim(),
+      resourceType: document.getElementById("edit-resource-type").value || null,
+      locationType: document.getElementById("edit-location-type").value,
       services: services,
+      costType: costType.length ? costType : ["unknown"],
+      eligibility: document.getElementById("edit-eligibility").value.trim(),
+      verificationStatus: document.getElementById("edit-verification-status").value,
+      verifiedAt: document.getElementById("edit-verified-at").value || null,
+      sourceUrls: document.getElementById("edit-source-urls").value
+        .split("\n").map(url => url.trim()).filter(Boolean),
       isFree: document.getElementById("edit-isFree").checked,
       notes: document.getElementById("edit-notes").value.trim()
     };
@@ -750,11 +878,12 @@ async function saveVetChanges(id) {
 
     if (!response.ok) {
 
-      const error = await response.json();
+      const error = await response.json().catch(() => ({}));
+      const detail = typeof error.error === "string"
+        ? error.error
+        : error.error?.message;
 
-      throw new Error(
-        error.message || "Failed to update listing"
-      );
+      throw new Error(detail || error.message || "Failed to update listing");
     }
 
     alert("✅ Vet listing updated successfully!");
