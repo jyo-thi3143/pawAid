@@ -19,7 +19,82 @@
       <a href="#find-vet">Find a Vet</a>
       <a href="#submit-clinic">Submit a Clinic</a>
     </div>
+
+    <div class="public-user-menu">
+      <div id="public-auth-actions" class="public-auth-actions" hidden>
+        <button id="open-user-login" type="button">Log In</button>
+        <button id="open-user-signup" type="button">Sign Up</button>
+      </div>
+      <div id="public-user-profile" class="public-user-profile" hidden>
+        <button id="public-user-button" type="button" aria-expanded="false" aria-controls="public-user-dropdown">
+          <span id="public-username"></span> <span aria-hidden="true">▾</span>
+        </button>
+        <div id="public-user-dropdown" class="public-user-dropdown" hidden>
+          <button id="public-user-logout" type="button">Log Out</button>
+        </div>
+      </div>
+    </div>
   </nav>
+
+  <dialog id="user-auth-dialog" class="user-auth-dialog" aria-labelledby="user-auth-title">
+    <div class="user-auth-card">
+      <div class="user-auth-heading">
+        <h2 id="user-auth-title">Welcome to PawAid</h2>
+        <button id="close-user-auth" type="button" aria-label="Continue as guest">×</button>
+      </div>
+
+      <section data-auth-view="welcome">
+        <p>Find affordable veterinary care. You can browse as a guest at any time.</p>
+        <div class="user-auth-actions">
+          <button id="continue-as-guest" type="button">Continue as Guest</button>
+          <button type="button" data-open-auth-view="login">Log In</button>
+          <button type="button" data-open-auth-view="signup">Sign Up</button>
+        </div>
+      </section>
+
+      <form id="user-login-form" data-auth-view="login" hidden>
+        <div class="form-group">
+          <label for="user-login-identifier">Username or email</label>
+          <input id="user-login-identifier" name="identifier" type="text" autocomplete="username" required maxlength="254" />
+        </div>
+        <div class="form-group">
+          <label for="user-login-password">Password</label>
+          <input id="user-login-password" name="password" type="password" autocomplete="current-password" required maxlength="72" />
+        </div>
+        <button type="submit">Log In</button>
+        <p id="user-login-message" class="user-auth-message" aria-live="polite"></p>
+        <div class="user-auth-links">
+          <button type="button" data-open-auth-view="signup">Create an account</button>
+          <button type="button" data-open-auth-view="welcome">Continue as guest</button>
+        </div>
+      </form>
+
+      <form id="user-signup-form" data-auth-view="signup" hidden>
+        <div class="form-group">
+          <label for="user-signup-username">Username</label>
+          <input id="user-signup-username" name="username" type="text" autocomplete="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]+" />
+        </div>
+        <div class="form-group">
+          <label for="user-signup-email">Email</label>
+          <input id="user-signup-email" name="email" type="email" autocomplete="email" required maxlength="254" />
+        </div>
+        <div class="form-group">
+          <label for="user-signup-password">Password</label>
+          <input id="user-signup-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72" />
+        </div>
+        <div class="form-group">
+          <label for="user-signup-confirm-password">Confirm Password</label>
+          <input id="user-signup-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="72" />
+        </div>
+        <button type="submit">Sign Up</button>
+        <p id="user-signup-message" class="user-auth-message" aria-live="polite"></p>
+        <div class="user-auth-links">
+          <button type="button" data-open-auth-view="login">Already have an account? Log in</button>
+          <button type="button" data-open-auth-view="welcome">Continue as guest</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
 
   <!-- Home view introducing the PawAid application -->

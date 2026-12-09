@@ -28,9 +28,9 @@ async function connectToDatabase() {
 }
 
 app.use("/api", async (req, res, next) => {
-  // Admin login only verifies credentials and signs a token; it does not use MongoDB.
-  // Keep every other API request behind the database connection.
-  if (req.method === "POST" && req.path === "/admin/login") {
+  // Admin login and user logout can respond without MongoDB.
+  // All other database-backed API requests use the shared connection.
+  if (req.method === "POST" && ["/admin/login", "/auth/logout"].includes(req.path)) {
     return next();
   }
 
@@ -44,6 +44,9 @@ app.use("/api", async (req, res, next) => {
     });
   }
 });
+
+const authRoutes = require("./routes/auth");
+app.use("/api/auth", authRoutes);
 
 const { router: adminRoutes} = require("./admin");
 app.use("/api/admin", adminRoutes);

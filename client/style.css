@@ -39,6 +39,74 @@
   color: #e87c9b;
 }
 
+.public-user-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.public-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.public-auth-actions button,
+#public-user-button {
+  padding: 0.45rem 0.7rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--brand-deep);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.public-auth-actions button:hover,
+#public-user-button:hover {
+  background: rgba(47, 125, 92, 0.08);
+}
+
+.public-user-profile {
+  position: relative;
+}
+
+#public-user-dropdown {
+  position: absolute;
+  z-index: 1000;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  min-width: 140px;
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 25px rgba(39, 77, 63, 0.12);
+}
+
+#public-user-dropdown button {
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+#public-user-dropdown button:hover {
+  background: rgba(47, 125, 92, 0.08);
+}
+
+#public-auth-actions[hidden],
+#public-user-profile[hidden],
+#public-user-dropdown[hidden],
+.user-auth-dialog [hidden] {
+  display: none !important;
+}
+
 
 /* ============================================================
    Page Navigation
@@ -853,6 +921,18 @@ footer {
    ============================================================ */
 
 @media (max-width: 640px) {
+
+  .user-auth-dialog {
+    width: calc(100vw - 1rem);
+    max-width: calc(100vw - 1rem);
+    max-height: 94vh;
+    max-height: 94dvh;
+    border-radius: 20px;
+  }
+
+  .user-auth-card {
+    padding: 1.35rem;
+  }
 
   .vet-detail-dialog {
     width: calc(100vw - 1rem);
@@ -1713,6 +1793,145 @@ button:focus-visible,
   margin-top: 1rem;
 
   color: #a33;
+}
+
+.user-auth-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(460px, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  max-height: min(90vh, 760px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgba(127, 176, 154, 0.2);
+  border-radius: 26px;
+  background: var(--surface-strong);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+
+.user-auth-dialog::backdrop {
+  background: rgba(22, 37, 30, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.user-auth-card {
+  padding: 2rem;
+}
+
+.user-auth-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.user-auth-heading h2 {
+  color: #2b2018;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.8rem;
+  line-height: 1.2;
+}
+
+#close-user-auth {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--brand-deep);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.user-auth-dialog section > p {
+  margin-bottom: 1rem;
+  color: var(--muted);
+}
+
+.user-auth-actions,
+.user-auth-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.user-auth-actions button,
+.user-auth-dialog form > button[type="submit"] {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: 0;
+  border-radius: 14px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.user-auth-actions button:hover,
+.user-auth-dialog form > button[type="submit"]:hover {
+  background: var(--brand-deep);
+}
+
+.user-auth-actions button + button {
+  border: 1px solid rgba(47, 125, 92, 0.18);
+  background: #fff;
+  color: var(--brand-deep);
+}
+
+.user-auth-actions button + button:hover {
+  background: rgba(47, 125, 92, 0.08);
+}
+
+.user-auth-dialog .form-group {
+  margin-bottom: 0.9rem;
+}
+
+.user-auth-dialog .form-group label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: #3c2d22;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.user-auth-dialog .form-group input {
+  width: 100%;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #dfd2c3;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text);
+  font: inherit;
+}
+
+.user-auth-message {
+  min-height: 1.4rem;
+  margin: 0.65rem 0;
+  color: #a33;
+  font-size: 0.88rem;
+}
+
+.user-auth-links {
+  margin-top: 0.75rem;
+  align-items: flex-start;
+}
+
+.user-auth-links button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-deep);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 
