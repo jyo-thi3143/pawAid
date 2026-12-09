@@ -3,6 +3,40 @@ const router = express.Router();
 const Vet = require("../models/Vet");
 const CommunityReport = require("../models/CommunityReport");
 const {requireAdmin} = require("../admin");
+
+const EDITABLE_FIELDS = [
+  "name", "organizationId", "resourceType", "locationType", "address", "city",
+  "state", "zip", "phone", "website", "services", "costType", "eligibility",
+  "sourceUrls", "verifiedAt", "verificationStatus", "nextReviewAt",
+  "lastContactedAt", "isFree", "notes"
+];
+
+function validateVetInput(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return "Listing data must be an object";
+  if (typeof input.name !== "string" || !input.name.trim()) return "Name is required";
+  if (!Array.isArray(input.services) || input.services.length === 0) return "Select at least one valid service";
+  for (const field of ["services", "costType", "sourceUrls"]) {
+    if (input[field] !== undefined && !Array.isArray(input[field])) return `${field} must be an array`;
+  }
+  if (input.services.some(value => typeof value !== "string")) return "Services must contain strings";
+  if (input.costType?.some(value => typeof value !== "string")) return "Cost types must contain strings";
+  if (input.sourceUrls?.some(value => typeof value !== "string")) return "Source URLs must contain strings";
+  if (input.website !== undefined && typeof input.website !== "string") return "Website must be a string";
+  if (input.phone !== undefined && input.phone !== null && typeof input.phone !== "string") return "Phone must be a string";
+  if (input.locationType && !["fixed", "mobile", "event", "service_area"].includes(input.locationType)) return "Invalid location type";
+  if ((input.locationType || "fixed") === "fixed") {
+    for (const field of ["address", "city", "state", "zip"]) {
+      if (typeof input[field] !== "string" || !input[field].trim()) return `${field} is required for fixed locations`;
+    }
+  }
+  if (input.state && !/^[A-Za-z]{2}$/.test(input.state)) return "State must be a two-letter code";
+  if (input.zip && !/^\d{5}(?:-\d{4})?$/.test(input.zip)) return "ZIP must be 5 digits or ZIP+4";
+  return null;
+}
+
+function pickFields(input, fields) {
+  return Object.fromEntries(fields.filter(field => Object.hasOwn(input, field)).map(field => [field, input[field]]));
+}
 // ============================================================
 // GET /api/vets
 // Get approved vet listings
@@ -11,6 +45,11 @@ const {requireAdmin} = require("../admin");
 router.get("/", async (req, res) => {
   try {
     const { zip, service } = req.query;
+
+    if (zip && !/^\d{5}(?:-\d{4})?$/.test(zip)) return res.status(400).json({ message: "Invalid ZIP code" });
+    if (service && !Vet.schema.path("services").embeddedSchemaType.enumValues.includes(service)) {
+      return res.status(400).json({ message: "Invalid service" });
+    }
 
     let filter =
     {
@@ -132,6 +171,13 @@ router.post("/:id/report", async (req, res) => {
   try {
     const { reason, details } = req.body;
 
+    if (!CommunityReport.schema.path("reason").enumValues.includes(reason)) {
+      return res.status(400).json({ message: "Invalid report reason" });
+    }
+    if (details !== undefined && (typeof details !== "string" || details.length > 500)) {
+      return res.status(400).json({ message: "Report details must be 500 characters or fewer" });
+    }
+
     // Make sure the vet exists
     const vet = await Vet.findById(req.params.id);
 
@@ -246,13 +292,10 @@ router.get("/:id", async (req, res) => {
 // ============================================================
 router.post("/", async (req, res) => {
   try {
-    const {
-      name,
-      address,
-      city,
-      state,
-      zip
-    } = req.body;
+    const input = pickFields(req.body, ["name", "address", "city", "state", "zip", "phone", "website", "notes", "services", "isFree"]);
+    const validationError = validateVetInput({ ...input, locationType: "fixed" });
+    if (validationError) return res.status(400).json({ message: validationError });
+    const { name, address, city, state, zip } = input;
 
     // Check if this vet listing already exists
     const existingVet = await Vet.findOne({
@@ -273,7 +316,7 @@ router.post("/", async (req, res) => {
     // Create the new listing
     // isApproved will be false by default
     const newVet = new Vet({
-      ...req.body,
+      ...input,
       isApproved: false,
       isDeleted: false,
       verificationStatus: "unverified",
@@ -297,14 +340,14 @@ router.post("/", async (req, res) => {
 // ============================================================
 router.put("/:id",requireAdmin, async (req, res) => {
   try {
-    const updatedVet = await Vet.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      {
-        new: true,
-        runValidators: true
-      }
-    );
+    const currentVet = await Vet.findById(req.params.id);
+    if (!currentVet) return res.status(404).json({ message: "Vet listing not found" });
+
+    const updates = pickFields(req.body, EDITABLE_FIELDS);
+    const validationError = validateVetInput({ ...currentVet.toObject(), ...updates });
+    if (validationError) return res.status(400).json({ message: validationError });
+    Object.assign(currentVet, updates);
+    const updatedVet = await currentVet.save();
 
     if (!updatedVet) {
       return res.status(404).json({

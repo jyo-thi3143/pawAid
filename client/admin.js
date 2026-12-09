@@ -57,12 +57,32 @@ const SERVICE_LABELS = {
 
 function adminSourceLink(url) {
   try {
-    const parsed = new URL(url, window.location.origin);
-    if (!["http:", "https:"].includes(parsed.protocol)) return "";
+    if (typeof url !== "string" || !url.trim()) return "";
+    const parsed = new URL(url);
+    if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) return "";
     return `<a href="${escapeHtml(parsed.href)}" target="_blank" rel="noopener noreferrer">Source</a>`;
   } catch {
     return "";
   }
+}
+
+function adminWebsiteLink(url) {
+  const safeUrl = adminSafeHttpUrl(url);
+  return safeUrl ? `<p><a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Website</a></p>` : "";
+}
+
+function adminSafeHttpUrl(value) {
+  try {
+    if (typeof value !== "string" || !value.trim()) return "";
+    const parsed = new URL(value);
+    return ["http:", "https:"].includes(parsed.protocol) && parsed.hostname ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function adminHtmlJsArg(value) {
+  return escapeHtml(JSON.stringify(String(value ?? "")));
 }
 
 function adminResourceDetails(vet) {
@@ -317,11 +337,11 @@ function displayPendingVets(vets) {
 
      <div class="admin-actions">
 
-      <button onclick="approveVet('${vet._id}')">
+      <button onclick="approveVet(${adminHtmlJsArg(vet._id)})">
         ✅ Approve
       </button>
 
-      <button onclick="deleteVet('${vet._id}')">
+      <button onclick="deleteVet(${adminHtmlJsArg(vet._id)})">
         🗑️ Delete
       </button>
      </div>
@@ -472,15 +492,15 @@ function displayDeletedVets(vets) {
       <h3>${escapeHtml(vet.name)}</h3>
       ${adminLocationLine(vet)}
       ${vet.phone ? `<p>${escapeHtml(vet.phone)}</p>` : ""}
-      ${vet.website ? `<p><a href="${escapeHtml(vet.website)}" target="_blank" rel="noopener noreferrer">Website</a></p>` : ""}
+      ${adminWebsiteLink(vet.website)}
       ${adminResourceDetails(vet)}
       <p><strong>Deleted listing</strong></p>
     <div class="bin-actions">
-      <button onclick = "restoreVet('${vet._id}')">
+      <button onclick = "restoreVet(${adminHtmlJsArg(vet._id)})">
        ♻️ Restore
       </button>
 
-      <button onclick="permanentlyDeleteVet('${vet._id}')">
+      <button onclick="permanentlyDeleteVet(${adminHtmlJsArg(vet._id)})">
        🗑️ Permanently Delete
       </button>
     </div>
@@ -582,11 +602,11 @@ function displayApprovedVets(vets) {
      <div class="admin-actions">
 
 
-      <button onclick="editVet('${vet._id}')">
+      <button onclick="editVet(${adminHtmlJsArg(vet._id)})">
         ✏️ Edit
       </button>
 
-      <button onclick="deleteApprovedVet('${vet._id}')">
+      <button onclick="deleteApprovedVet(${adminHtmlJsArg(vet._id)})">
         🗑️ Delete
       </button>
      </div>
@@ -803,7 +823,7 @@ async function editVet(id) {
 
         <br>
 
-        <button onclick="saveVetChanges('${vet._id}')">
+        <button onclick="saveVetChanges(${adminHtmlJsArg(vet._id)})">
           💾 Save Changes
         </button>
 

@@ -34,9 +34,19 @@ const COST_TYPES = [
   "unknown"
 ];
 
+function isHttpUrl(value) {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 const vetSchema = new mongoose.Schema(
   {
-    name:      { type: String, required: true, trim: true },
+    name:      { type: String, required: true, trim: true, maxlength: 200 },
     organizationId: { type: String, trim: true, default: "" },
     resourceType: {
       type: String,
@@ -52,19 +62,22 @@ const vetSchema = new mongoose.Schema(
       type: String,
       trim: true,
       required: function () { return this.locationType === "fixed"; },
-      default: null
+      default: null,
+      maxlength: 300
     },
     city: {
       type: String,
       trim: true,
       required: function () { return this.locationType === "fixed"; },
-      default: null
+      default: null,
+      maxlength: 100
     },
     state: {
       type: String,
       trim: true,
       uppercase: true,
       maxlength: 2,
+      match: /^(?:[A-Z]{2})?$/,
       required: function () { return this.locationType === "fixed"; },
       default: null
     },
@@ -72,14 +85,15 @@ const vetSchema = new mongoose.Schema(
       type: String,
       trim: true,
       required: function () { return this.locationType === "fixed"; },
-      default: null
+      default: null,
+      match: /^(?:\d{5}(?:-\d{4})?)?$/
     },
-    phone:     { type: String, trim: true, default: null },
-    website:   { type: String, trim: true, default: "" },
+    phone:     { type: String, trim: true, default: null, maxlength: 40, match: /^[+\d().\-\s]*$/ },
+    website:   { type: String, trim: true, default: "", maxlength: 2048, validate: { validator: isHttpUrl, message: "Website must be an HTTP or HTTPS URL" } },
     services:  { type: [String], enum: SERVICE_TYPES, required: true },
     costType:  { type: [{ type: String, enum: COST_TYPES }], default: ["unknown"] },
-    eligibility: { type: String, trim: true, default: "" },
-    sourceUrls: { type: [{ type: String, trim: true }], default: [] },
+    eligibility: { type: String, trim: true, default: "", maxlength: 1000 },
+    sourceUrls: { type: [{ type: String, trim: true, maxlength: 2048, validate: { validator: isHttpUrl, message: "Source URLs must use HTTP or HTTPS" } }], default: [] },
     verifiedAt: { type: Date, default: null },
     verificationStatus: {
       type: String,

@@ -92,9 +92,21 @@
 
       </div>
 
+      <nav id="pagination-bottom" class="listing-pagination" aria-label="Listing pages"></nav>
+
     </div>
 
   </section>
+
+  <dialog id="vet-detail-dialog" class="vet-detail-dialog" aria-labelledby="vet-dialog-title">
+    <div class="vet-dialog-shell">
+      <div class="vet-dialog-header">
+        <h2 id="vet-dialog-title">Listing details</h2>
+        <button id="close-vet-dialog" class="vet-dialog-close" type="button" aria-label="Close listing details">×</button>
+      </div>
+      <div id="vet-dialog-content" class="vet-dialog-content"></div>
+    </div>
+  </dialog>
 
 
   <!-- Clinic submission view for adding a new veterinary listing -->

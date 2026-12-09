@@ -14,6 +14,11 @@ const API_URL = window.location.origin + "/api/vets";
 // ---- Grab all the HTML elements we need ----
 // document.getElementById() finds an element by its id="" attribute
 const vetContainer    = document.getElementById("vet-container");
+const paginationBottom = document.getElementById("pagination-bottom");
+const vetDetailDialog = document.getElementById("vet-detail-dialog");
+const vetDialogTitle = document.getElementById("vet-dialog-title");
+const vetDialogContent = document.getElementById("vet-dialog-content");
+const closeVetDialogButton = document.getElementById("close-vet-dialog");
 const zipInput        = document.getElementById("zip-input");
 const serviceSelect   = document.getElementById("service-select");
 const searchBtn       = document.getElementById("search-btn");
@@ -54,6 +59,11 @@ const SERVICE_LABELS = {
   medication: "Medication"
 };
 
+const LISTINGS_PER_PAGE = 9;
+let currentVets = [];
+let currentPage = 1;
+let dialogOpener = null;
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -65,8 +75,9 @@ function escapeHtml(value) {
 
 function safeHttpUrl(value) {
   try {
+    if (typeof value !== "string" || !value.trim()) return "";
     const url = new URL(value);
-    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+    return ["http:", "https:"].includes(url.protocol) && url.hostname ? url.href : "";
   } catch {
     return "";
   }
@@ -77,14 +88,14 @@ function displayCostTypes(vet) {
     ? vet.costType.filter(type => type !== "unknown")
     : [];
 
-  if (!costTypes.length) return COST_TYPE_LABELS.unknown;
+  if (!costTypes.length) return [COST_TYPE_LABELS.unknown];
 
   const labels = [];
   if (costTypes.includes("free")) {
     labels.push(
       costTypes.includes("income_qualified") || vet.eligibility
         ? "Free for eligible clients"
-        : "Free services (details below)"
+        : "Free services"
     );
   }
 
@@ -95,8 +106,90 @@ function displayCostTypes(vet) {
   return [...new Set([
     ...labels,
     ...otherLabels
-  ])].join(" · ");
+  ])];
 }
+
+function renderPagination() {
+  const pageCount = Math.ceil(currentVets.length / LISTINGS_PER_PAGE);
+
+  if (pageCount === 0) {
+    paginationBottom.innerHTML = "";
+    return;
+  }
+
+  const start = (currentPage - 1) * LISTINGS_PER_PAGE + 1;
+  const end = Math.min(currentPage * LISTINGS_PER_PAGE, currentVets.length);
+  const countMarkup = `<span class="pagination-count">Showing ${start}–${end} of ${currentVets.length} listings</span>`;
+  if (pageCount === 1) {
+    paginationBottom.innerHTML = countMarkup;
+    return;
+  }
+
+  const firstPage = Math.max(1, Math.min(currentPage - 2, pageCount - 4));
+  const lastPage = Math.min(pageCount, firstPage + 4);
+  const pageButtons = [];
+
+  if (firstPage > 1) pageButtons.push('<button type="button" data-page="1">1</button>');
+  if (firstPage > 2) pageButtons.push('<span class="pagination-ellipsis" aria-hidden="true">…</span>');
+  for (let page = firstPage; page <= lastPage; page++) {
+    pageButtons.push(`<button type="button" data-page="${page}" ${page === currentPage ? 'aria-current="page"' : ""}>${page}</button>`);
+  }
+  if (lastPage < pageCount - 1) pageButtons.push('<span class="pagination-ellipsis" aria-hidden="true">…</span>');
+  if (lastPage < pageCount) pageButtons.push(`<button type="button" data-page="${pageCount}">${pageCount}</button>`);
+
+  const markup = `
+    ${countMarkup}
+    <div class="pagination-controls">
+      <button type="button" data-page="${currentPage - 1}" ${currentPage === 1 ? "disabled" : ""} aria-label="Previous page">‹ Previous</button>
+      ${pageButtons.join("")}
+      <button type="button" data-page="${currentPage + 1}" ${currentPage === pageCount ? "disabled" : ""} aria-label="Next page">Next ›</button>
+    </div>
+  `;
+  paginationBottom.innerHTML = markup;
+}
+
+function renderCurrentPage() {
+  const start = (currentPage - 1) * LISTINGS_PER_PAGE;
+  displayVets(currentVets.slice(start, start + LISTINGS_PER_PAGE));
+  renderPagination();
+}
+
+paginationBottom.addEventListener("click", event => {
+  const button = event.target.closest("button[data-page]");
+  if (!button || button.disabled) return;
+  const nextPage = Number(button.dataset.page);
+  const pageCount = Math.ceil(currentVets.length / LISTINGS_PER_PAGE);
+  if (!Number.isInteger(nextPage) || nextPage < 1 || nextPage > pageCount) return;
+  currentPage = nextPage;
+  renderCurrentPage();
+  vetContainer.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+vetContainer.addEventListener("click", event => {
+  const button = event.target.closest("button[data-open-vet-details]");
+  if (!button) return;
+
+  const vet = currentVets[Number(button.dataset.vetIndex)];
+  if (!vet) return;
+
+  dialogOpener = button;
+  vetDialogTitle.textContent = String(vet.name ?? "Listing details");
+  vetDialogContent.innerHTML = renderVetDetails(vet);
+  document.body.classList.add("dialog-open");
+  vetDetailDialog.showModal();
+});
+
+closeVetDialogButton.addEventListener("click", () => vetDetailDialog.close());
+
+vetDetailDialog.addEventListener("click", event => {
+  if (event.target === vetDetailDialog) vetDetailDialog.close();
+});
+
+vetDetailDialog.addEventListener("close", () => {
+  document.body.classList.remove("dialog-open");
+  if (dialogOpener?.isConnected) dialogOpener.focus();
+  dialogOpener = null;
+});
 
 // ============================================================
 // NAVIGATION — Switch between PawAid views
@@ -143,28 +236,33 @@ navLinks[0].setAttribute("aria-current", "page");
 // Fetches vet listings from the API and displays them
 // ============================================================
 async function fetchVets(zip = "", service = "") {
+  currentPage = 1;
   // Build the URL — add filters if they exist
   // e.g. http://localhost:5001/api/vets?zip=11226&service=vaccines
   let url = API_URL;
   const params = [];
-  if (zip)     params.push(`zip=${zip}`);
-  if (service) params.push(`service=${service}`);
+  if (zip)     params.push(`zip=${encodeURIComponent(zip)}`);
+  if (service) params.push(`service=${encodeURIComponent(service)}`);
   if (params.length > 0) url += "?" + params.join("&");
 
   try {
     // fetch() sends a GET request to the URL
     // await pauses here until the server responds
     const response = await fetch(url);
+    if (!response.ok) throw new Error("Failed to load listings");
 
     // .json() converts the raw response into a JavaScript array
     const vets = await response.json();
 
-    // Pass the array to our display function
-    displayVets(vets);
+    currentVets = Array.isArray(vets) ? vets : [];
+    currentPage = 1;
+    renderCurrentPage();
 
   } catch (error) {
     // If fetch fails (e.g. server is off) show an error
     vetContainer.innerHTML = "<p>Error loading listings. Is your server running?</p>";
+    currentVets = [];
+    paginationBottom.innerHTML = "";
   }
 }
 
@@ -173,22 +271,65 @@ async function fetchVets(zip = "", service = "") {
 // FUNCTION 2 — displayVets(vets)
 // Takes an array of vet objects and builds HTML cards
 // ============================================================
+function formatVetLocation(vet) {
+  const place = [vet.city, vet.state, vet.zip].filter(Boolean).join(" ");
+  return [vet.address, place].filter(Boolean).map(escapeHtml).join(", ");
+}
+
+function renderVetDetails(vet) {
+  const sources = (Array.isArray(vet.sourceUrls) ? vet.sourceUrls : [])
+    .map(url => {
+      const safeUrl = safeHttpUrl(url);
+      return safeUrl
+        ? `<li><a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a></li>`
+        : "";
+    })
+    .filter(Boolean);
+  const services = (Array.isArray(vet.services) ? vet.services : [])
+    .map(service => `<span class="service-tag">${escapeHtml(SERVICE_LABELS[service] || service)}</span>`)
+    .join("");
+  const costTypes = displayCostTypes(vet)
+    .map(label => `<span class="badge ${label.startsWith("Free") ? "free" : "affordable"}">${escapeHtml(label)}</span>`)
+    .join("");
+  const verification = String(vet.verificationStatus || "unverified").replaceAll("_", " ");
+  const verifiedDate = vet.verifiedAt ? ` · ${String(vet.verifiedAt).slice(0, 10)}` : "";
+
+  return `
+    <div class="vet-dialog-badges">
+      <span class="badge resource-type">${escapeHtml(RESOURCE_TYPE_LABELS[vet.resourceType] || "Resource type unverified")}</span>
+      ${costTypes}
+    </div>
+    ${formatVetLocation(vet) ? `<p class="address">📍 ${formatVetLocation(vet)}</p>` : ""}
+    ${vet.phone ? `<p class="phone">📞 ${escapeHtml(vet.phone)}</p>` : ""}
+    ${safeHttpUrl(vet.website) ? `<p><a href="${escapeHtml(safeHttpUrl(vet.website))}" target="_blank" rel="noopener noreferrer">🌐 Visit Website</a></p>` : ""}
+    ${services ? `<div class="services">${services}</div>` : ""}
+    ${vet.notes ? `<section class="vet-dialog-detail"><h3>About / Notes</h3><p>${escapeHtml(vet.notes)}</p></section>` : ""}
+    ${vet.eligibility ? `<section class="vet-dialog-detail"><h3>Eligibility</h3><p>${escapeHtml(vet.eligibility)}</p></section>` : ""}
+    ${sources.length ? `<section class="vet-dialog-detail"><h3>Source / Learn more</h3><ul>${sources.join("")}</ul></section>` : ""}
+    <section class="vet-dialog-detail"><p><strong>Verification:</strong> ${escapeHtml(verification)}${escapeHtml(verifiedDate)}</p></section>
+  `;
+}
+
 function displayVets(vets) {
   if (vets.length === 0) {
     vetContainer.innerHTML =
-      "<p>No listings found. Try a different search.</p>";
+      '<p class="listing-empty">No listings found. Try a different search.</p>';
     return;
   }
 
-  const html = vets.map(vet => `
-    <div class="vet-card">
-
+  const pageStart = (currentPage - 1) * LISTINGS_PER_PAGE;
+  const html = vets.map((vet, index) => `
+    <article class="vet-card">
       <div class="card-header">
-        <h3>${escapeHtml(vet.name)}</h3>
-        <span class="badge resource-type">
-          ${escapeHtml(RESOURCE_TYPE_LABELS[vet.resourceType] || "Resource type unverified")}
-        </span>
-        <span class="badge affordable">${escapeHtml(displayCostTypes(vet))}</span>
+        <button class="listing-name-button" type="button" data-open-vet-details data-vet-index="${pageStart + index}" aria-haspopup="dialog" aria-controls="vet-detail-dialog">
+          <span class="card-toggle-name">${escapeHtml(vet.name)}</span>
+        </button>
+        <div class="card-badges" aria-label="Resource and cost information">
+          <span class="badge resource-type">
+            ${escapeHtml(RESOURCE_TYPE_LABELS[vet.resourceType] || "Resource type unverified")}
+          </span>
+          ${displayCostTypes(vet).map(label => `<span class="badge ${label.startsWith("Free") ? "free" : "affordable"}">${escapeHtml(label)}</span>`).join("")}
+        </div>
       </div>
 
       ${(vet.address || vet.city || vet.state || vet.zip)
@@ -206,148 +347,14 @@ function displayVets(vets) {
         : ""
       }
 
-      <div class="services">
-        ${(vet.services || [])
+      ${Array.isArray(vet.services) && vet.services.length ? `<div class="services">
+        ${vet.services
           .map(service => `<span class="service-tag">${escapeHtml(SERVICE_LABELS[service] || service)}</span>`)
           .join("")
         }
-      </div>
+      </div>` : ""}
 
-      ${vet.notes
-        ? `<p class="notes">📝 ${escapeHtml(vet.notes)}</p>`
-        : ""
-      }
-
-      ${vet.eligibility
-        ? `<p class="resource-eligibility"><strong>Eligibility:</strong> ${escapeHtml(vet.eligibility)}</p>`
-        : ""
-      }
-
-      ${Array.isArray(vet.sourceUrls) && safeHttpUrl(vet.sourceUrls[0])
-        ? `<p><a href="${escapeHtml(safeHttpUrl(vet.sourceUrls[0]))}" target="_blank" rel="noopener noreferrer">Source / Learn more</a></p>`
-        : ""
-      }
-
-      <!-- Community Trust -->
-      <div class="trust-section">
-
-        <p class="confirmation-count">
-          ✅ ${vet.confirmations || 0}
-          people confirmed this information
-        </p>
-
-        <div class="trust-buttons">
-         <span class="trust-icon-wrapper">
-
-          <button
-            class="trust-button"
-            onclick="confirmVet('${vet._id}')"
-            title="Still accurate"
-            aria-label="Still accurate"
-          >
-            👍
-          </button>
-          <span class="tooltip">Still accurate</span>
-        </span>
-
-        <span class="trust-icon-wrapper">
-          <button
-            class="trust-button"
-            onclick="showReportForm('${vet._id}')"
-            title="Report outdated information"
-            aria-label="Report outdated information"
-          >
-            👎
-          </button>
-
-          <span class="tooltip">Report outdated information</span>
-        </span>
-
-        </div>
-
-        <!-- Hidden report form -->
-        <div
-          id="report-form-${vet._id}"
-          class="report-form"
-          style="display: none;"
-        >
-
-          <p>
-            <strong>What is wrong with this listing?</strong>
-          </p>
-
-          <label>
-            <input
-              type="radio"
-              name="reason-${vet._id}"
-              value="phone"
-            >
-            Phone number is incorrect
-          </label>
-
-          <label>
-            <input
-              type="radio"
-              name="reason-${vet._id}"
-              value="address"
-            >
-            Address is incorrect
-          </label>
-
-          <label>
-            <input
-              type="radio"
-              name="reason-${vet._id}"
-              value="website"
-            >
-            Website is incorrect
-          </label>
-
-          <label>
-            <input
-              type="radio"
-              name="reason-${vet._id}"
-              value="services"
-            >
-            Service information is incorrect
-          </label>
-
-          <label>
-            <input
-              type="radio"
-              name="reason-${vet._id}"
-              value="closed"
-            >
-            Clinic may be closed
-          </label>
-
-          <label>
-            <input
-              type="radio"
-              name="reason-${vet._id}"
-              value="other"
-            >
-            Other
-          </label>
-
-          <textarea
-            id="details-${vet._id}"
-            placeholder="Optional details..."
-          ></textarea>
-
-          <button onclick="submitReport('${vet._id}')">
-            Submit Report
-          </button>
-
-          <button onclick="hideReportForm('${vet._id}')">
-            Cancel
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </article>
   `).join("");
 
   vetContainer.innerHTML = html;
