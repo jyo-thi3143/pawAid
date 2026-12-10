@@ -2,6 +2,8 @@ const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const request = require("supertest");
+const catalog = require("../server/data/petProducts.json");
+const { normalizeProductName, seedProducts } = require("../server/seedProducts");
 
 jest.setTimeout(30000);
 
@@ -15,6 +17,7 @@ let app;
 let User;
 let Vet;
 let CommunityReport;
+let Product;
 let testAdminPasswordHash;
 
 beforeAll(async () => {
@@ -31,14 +34,16 @@ beforeAll(async () => {
   User = require("../server/models/User");
   Vet = require("../server/models/Vet");
   CommunityReport = require("../server/models/CommunityReport");
-  await Promise.all([User.init(), Vet.init(), CommunityReport.init()]);
+  Product = require("../server/models/Product");
+  await Promise.all([User.init(), Vet.init(), CommunityReport.init(), Product.init()]);
 });
 
 beforeEach(async () => {
   await Promise.all([
     User.deleteMany({}),
     Vet.deleteMany({}),
-    CommunityReport.deleteMany({})
+    CommunityReport.deleteMany({}),
+    Product.deleteMany({})
   ]);
 });
 
@@ -323,6 +328,86 @@ describe("Geographic vet search", () => {
       zeroRadius, excessiveRadius, malformedRadius, radiusWithoutCoordinates]) {
       expect(response.status).toBe(400);
     }
+  });
+});
+
+describe("Pet Essentials product API", () => {
+  test("returns catalog products with the public fields and seeded stock", async () => {
+    await seedProducts();
+    const response = await request(app).get("/api/products");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(37);
+    for (const product of response.body) {
+      expect(product).toEqual(expect.objectContaining({
+        name: expect.any(String),
+        category: expect.any(String),
+        price: expect.any(Number),
+        imageUrl: expect.stringMatching(/^https:\/\/res\.cloudinary\.com\//),
+        stock: expect.any(Number),
+        isActive: true
+      }));
+      expect(product.stock).toBeGreaterThanOrEqual(3);
+      expect(product.stock).toBeLessThanOrEqual(15);
+      expect(product).not.toHaveProperty("normalizedName");
+    }
+  });
+
+  test("returns active products only", async () => {
+    await seedProducts();
+    await Product.updateOne(
+      { normalizedName: normalizeProductName(catalog[0].name) },
+      { $set: { isActive: false } }
+    );
+
+    const response = await request(app).get("/api/products");
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(36);
+    expect(response.body.some(product => product.name === catalog[0].name)).toBe(false);
+  });
+
+  test("filters by a valid category and rejects invalid query values", async () => {
+    await seedProducts();
+    const category = await request(app).get("/api/products?category=Cat%20Treat");
+    const invalidCategory = await request(app).get("/api/products?category=Cat%20Food%20%3Cscript%3E");
+    const unsupportedQuery = await request(app).get("/api/products?isActive=false");
+
+    expect(category.status).toBe(200);
+    expect(category.body).toHaveLength(3);
+    expect(category.body.every(product => product.category === "Cat Treat")).toBe(true);
+    expect(invalidCategory.status).toBe(400);
+    expect(unsupportedQuery.status).toBe(400);
+  });
+
+  test("imports exactly 37 exact catalog products idempotently", async () => {
+    const firstRun = await seedProducts();
+    const secondRun = await seedProducts();
+    const products = await Product.find({ normalizedName: { $in: catalog.map(product => normalizeProductName(product.name)) } });
+
+    expect(firstRun.importedCount).toBe(37);
+    expect(secondRun.importedCount).toBe(37);
+    expect(products).toHaveLength(37);
+    const rabbit = products.find(product => product.name === "KOHA Limited Ingredient Diet Rabbit Au Jus Grain-Free Paté");
+    expect(rabbit.category).toBe("Cat Food");
+    expect(rabbit.price).toBe(2.79);
+    expect(rabbit.imageUrl).toBe(catalog[1].imageUrl);
+    expect(rabbit.stock).toBe(catalog[1].stock);
+    const lastProduct = products.find(product => product.name === "Chewy Made Dog Poop Bag");
+    expect(lastProduct.price).toBe(10.49);
+    expect(lastProduct.imageUrl).toBe(catalog[36].imageUrl);
+    expect(products.every(product => product.stock >= 3 && product.stock <= 15)).toBe(true);
+  });
+
+  test("does not reset stock or active status when the catalog importer runs again", async () => {
+    await seedProducts();
+    const normalizedName = normalizeProductName(catalog[0].name);
+    await Product.updateOne({ normalizedName }, { $set: { stock: 0, isActive: false } });
+
+    await seedProducts();
+    const product = await Product.findOne({ normalizedName });
+
+    expect(product.stock).toBe(0);
+    expect(product.isActive).toBe(false);
   });
 });
 
