@@ -12,12 +12,13 @@
 
   <!-- Main navigation for moving between PawAid views -->
   <nav class="navbar">
-    <a href="#home" class="logo">PawAid</a>
+    <a href="#home" class="logo" data-page-link="home">PawAid</a>
 
     <div class="nav-links">
-      <a href="#home">Home</a>
-      <a href="#find-vet">Find a Vet</a>
-      <a href="#submit-clinic">Submit a Clinic</a>
+      <a href="#home" data-page-link="home">Home</a>
+      <a href="#find-vet" data-page-link="find-vet">Find a Vet</a>
+      <a href="#submit-clinic" data-page-link="submit-clinic">Submit a Clinic</a>
+      <a href="#pet-essentials" data-page-link="pet-essentials">Pet Essentials</a>
     </div>
 
     <div class="public-user-menu">
@@ -107,9 +108,7 @@
           PawAid
         </h1>
 
-        <p>
-          Free and affordable vet services for low-income pet owners in NYC
-        </p>
+        <p>Affordable vet services and pet essentials for low-income pet owners in NYC</p>
       </div>
 
       <div class="hero-visual">
@@ -189,6 +188,84 @@
         <button id="close-vet-dialog" class="vet-dialog-close" type="button" aria-label="Close listing details">×</button>
       </div>
       <div id="vet-dialog-content" class="vet-dialog-content"></div>
+    </div>
+  </dialog>
+
+  <section id="pet-essentials" class="page-section pet-essentials-section">
+    <p class="pet-essentials-kicker">Affordable pet food, treats &amp; supplies</p>
+
+    <div class="product-toolbar">
+      <div class="filters product-filters">
+        <label for="product-category">Filter by category</label>
+        <select id="product-category">
+          <option value="">All categories</option>
+        </select>
+      </div>
+      <button id="cart-toggle" class="cart-icon-button" type="button" aria-haspopup="dialog" aria-controls="product-cart-dialog" aria-label="Open shopping cart" hidden>
+        <span aria-hidden="true">🛒</span> <span id="cart-count">0</span>
+      </button>
+    </div>
+
+    <div class="listings product-listings">
+      <p id="product-status" class="product-status" role="status" aria-live="polite"></p>
+      <div id="product-grid" class="product-grid" aria-live="polite"></div>
+      <nav id="product-pagination-bottom" class="listing-pagination" aria-label="Product pages"></nav>
+    </div>
+  </section>
+
+  <dialog id="product-detail-dialog" class="vet-detail-dialog" aria-labelledby="product-dialog-title">
+    <div class="vet-dialog-shell">
+      <div class="vet-dialog-header">
+        <h2 id="product-dialog-title">Product details</h2>
+        <button id="close-product-dialog" class="vet-dialog-close" type="button" aria-label="Close product details">×</button>
+      </div>
+      <div id="product-dialog-content" class="vet-dialog-content"></div>
+    </div>
+  </dialog>
+
+  <dialog id="product-cart-dialog" class="vet-detail-dialog" aria-labelledby="product-cart-title">
+    <div class="vet-dialog-shell">
+      <div class="vet-dialog-header">
+        <h2 id="product-cart-title">Your Cart</h2>
+        <button id="close-product-cart" class="vet-dialog-close" type="button" aria-label="Close cart">×</button>
+      </div>
+      <div class="vet-dialog-content">
+        <div id="product-cart-items"></div>
+        <p id="product-cart-subtotal" class="product-cart-subtotal"></p>
+        <button id="proceed-to-checkout" class="checkout-primary-button" type="button" disabled>Proceed to Checkout</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="product-checkout-dialog" class="vet-detail-dialog" aria-labelledby="product-checkout-title">
+    <div class="vet-dialog-shell">
+      <div class="vet-dialog-header">
+        <h2 id="product-checkout-title">Checkout</h2>
+        <button id="close-product-checkout" class="vet-dialog-close" type="button" aria-label="Close checkout">×</button>
+      </div>
+      <div class="vet-dialog-content">
+        <section id="checkout-review-step">
+          <h3>Order Summary</h3>
+          <div id="checkout-order-summary"></div>
+          <p id="checkout-subtotal" class="product-cart-subtotal"></p>
+
+          <section class="checkout-customer-section">
+            <h3>Customer Information</h3>
+            <div id="checkout-customer-info"></div>
+          </section>
+
+          <div class="checkout-actions">
+            <button id="back-to-cart" class="checkout-secondary-button" type="button">Back to Cart</button>
+            <button id="continue-to-payment" class="checkout-primary-button" type="button">Continue to Payment</button>
+          </div>
+        </section>
+
+        <section id="checkout-payment-step" hidden>
+          <h3>Payment</h3>
+          <p>Stripe test checkout will be connected here.</p>
+          <button id="back-to-checkout" class="checkout-secondary-button" type="button">Back to Checkout</button>
+        </section>
+      </div>
     </div>
   </dialog>
 

@@ -54,6 +54,9 @@ app.use("/api/admin", adminRoutes);
 const vetRoutes = require("./routes/vets");
 app.use("/api/vets", vetRoutes);
 
+const productRoutes = require("./routes/products");
+app.use("/api/products", productRoutes);
+
 app.get("/api", (req, res) => {
   res.json({ message: "PawAid API is running!" });
 });

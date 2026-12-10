@@ -37,6 +37,32 @@ const nearbySearchStatus = document.getElementById("nearby-search-status");
 const clearBtn        = document.getElementById("clear-btn");
 const submitForm      = document.getElementById("submit-form");
 const formMessage     = document.getElementById("form-message");
+const productCategory = document.getElementById("product-category");
+const productStatus = document.getElementById("product-status");
+const productGrid = document.getElementById("product-grid");
+const productPaginationBottom = document.getElementById("product-pagination-bottom");
+const cartToggle = document.getElementById("cart-toggle");
+const cartCount = document.getElementById("cart-count");
+const productCartDialog = document.getElementById("product-cart-dialog");
+const productCartItems = document.getElementById("product-cart-items");
+const productCartSubtotal = document.getElementById("product-cart-subtotal");
+const closeProductCartButton = document.getElementById("close-product-cart");
+const proceedToCheckoutButton = document.getElementById("proceed-to-checkout");
+const productCheckoutDialog = document.getElementById("product-checkout-dialog");
+const productCheckoutTitle = document.getElementById("product-checkout-title");
+const closeProductCheckoutButton = document.getElementById("close-product-checkout");
+const checkoutReviewStep = document.getElementById("checkout-review-step");
+const checkoutOrderSummary = document.getElementById("checkout-order-summary");
+const checkoutSubtotal = document.getElementById("checkout-subtotal");
+const checkoutCustomerInfo = document.getElementById("checkout-customer-info");
+const continueToPaymentButton = document.getElementById("continue-to-payment");
+const checkoutPaymentStep = document.getElementById("checkout-payment-step");
+const backToCartButton = document.getElementById("back-to-cart");
+const backToCheckoutButton = document.getElementById("back-to-checkout");
+const productDialog = document.getElementById("product-detail-dialog");
+const productDialogTitle = document.getElementById("product-dialog-title");
+const productDialogContent = document.getElementById("product-dialog-content");
+const closeProductDialogButton = document.getElementById("close-product-dialog");
 
 const RESOURCE_TYPE_LABELS = {
   FULL_SERVICE_CLINIC: "Full-service clinic",
@@ -72,11 +98,48 @@ const SERVICE_LABELS = {
 };
 
 const LISTINGS_PER_PAGE = 9;
+const PRODUCTS_PER_PAGE = 9;
 let currentVets = [];
 let currentPage = 1;
+let currentProductPage = 1;
+let currentPageId = "home";
 let dialogOpener = null;
 let currentUser = null;
 let currentCoordinates = null;
+let products = [];
+let productsLoaded = false;
+let productsLoading = false;
+let productsLoadingPromise = null;
+let productDialogOpener = null;
+let productCartQuantities = readProductCart();
+updateCartIcon();
+
+function updateCartIcon() {
+  const quantityTotal = Object.values(productCartQuantities).reduce((total, quantity) => total + quantity, 0);
+  cartCount.textContent = String(quantityTotal);
+  cartToggle.hidden = currentPageId !== "pet-essentials" || quantityTotal === 0;
+  cartToggle.setAttribute("aria-label", quantityTotal === 1 ? "Open cart, 1 item" : `Open cart, ${quantityTotal} items`);
+}
+
+function readProductCart() {
+  try {
+    const storedCart = JSON.parse(localStorage.getItem("pawaid-product-cart") || "{}");
+    if (!storedCart || typeof storedCart !== "object" || Array.isArray(storedCart)) return {};
+    return Object.fromEntries(Object.entries(storedCart).filter(([id, quantity]) =>
+      /^[a-f\d]{24}$/i.test(id) && Number.isInteger(quantity) && quantity > 0
+    ));
+  } catch {
+    return {};
+  }
+}
+
+function saveProductCart() {
+  try {
+    localStorage.setItem("pawaid-product-cart", JSON.stringify(productCartQuantities));
+  } catch {
+    // The current page session cart remains usable if browser storage is unavailable.
+  }
+}
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -121,6 +184,7 @@ function setPublicUser(user) {
   publicUsername.textContent = isLoggedIn ? String(user.username) : "";
   publicUserDropdown.hidden = true;
   publicUserButton.setAttribute("aria-expanded", "false");
+  renderCheckoutCustomerInfo();
 }
 
 function setUserAuthView(view) {
@@ -396,35 +460,410 @@ vetDetailDialog.addEventListener("close", () => {
 // ============================================================
 
 const navLinks = document.querySelectorAll(".nav-links a");
+const pageLinks = document.querySelectorAll("[data-page-link]");
 const pageSections = document.querySelectorAll(".page-section");
 
 // Show the selected page section
 function showPage(pageId) {
+  const targetSection = document.getElementById(pageId);
+  if (!targetSection || !targetSection.classList.contains("page-section")) return false;
+
   pageSections.forEach(section => {
     section.classList.toggle(
       "active-section",
       section.id === pageId
     );
   });
+  return true;
 }
 
-// Handle navigation clicks
-navLinks.forEach(link => {
+function navigateToPage(pageId) {
+  if (!showPage(pageId)) return;
+
+  currentPageId = pageId;
+  updateCartIcon();
+  navLinks.forEach(navLink => navLink.removeAttribute("aria-current"));
+  const activeNavLink = [...navLinks].find(link => link.getAttribute("href") === `#${pageId}`);
+  activeNavLink?.setAttribute("aria-current", "page");
+  if (pageId === "pet-essentials") loadProducts();
+}
+
+// Handle public navigation, including the logo and the Home call to action.
+pageLinks.forEach(link => {
   link.addEventListener("click", (event) => {
     event.preventDefault();
-
-    const pageId = link.getAttribute("href").substring(1);
-
-    // Show the selected page
-    showPage(pageId);
-
-    // Tell assistive technology which page is currently active
-    navLinks.forEach(navLink => {
-      navLink.removeAttribute("aria-current");
-    });
-
-    link.setAttribute("aria-current", "page");
+    navigateToPage(link.dataset.pageLink);
   });
+});
+
+function productImageMarkup(product, detail = false) {
+  const imageUrl = safeHttpUrl(product.imageUrl);
+  const imageClass = detail ? "product-detail-image" : "product-image";
+  const imageMarkup = imageUrl
+    ? `<img class="${imageClass}" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async"><p class="product-image-placeholder" hidden>Product image unavailable</p>`
+    : '<p class="product-image-placeholder">Product image unavailable</p>';
+  return `<div class="${detail ? "product-detail-image-wrap" : "product-image-wrap"}">${imageMarkup}</div>`;
+}
+
+function formatProductPrice(price) {
+  return Number(price).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+function productStockLabel(product) {
+  const stock = Number(product.stock);
+  return Number.isInteger(stock) && stock >= 0 ? `${stock} left` : "Availability unavailable";
+}
+
+function renderProductCart() {
+  const activeProducts = new Map(products.map(product => [String(product._id), product]));
+  productCartQuantities = Object.fromEntries(Object.entries(productCartQuantities)
+    .filter(([id, quantity]) => {
+      const product = activeProducts.get(id);
+      return product && Number.isInteger(quantity) && quantity > 0 && quantity <= product.stock;
+    }));
+
+  const quantityTotal = Object.values(productCartQuantities).reduce((total, quantity) => total + quantity, 0);
+  updateCartIcon();
+  proceedToCheckoutButton.disabled = quantityTotal === 0;
+  if (quantityTotal === 0) {
+    productCartItems.innerHTML = '<p class="product-cart-empty">Your cart is empty.</p>';
+    productCartSubtotal.textContent = "Subtotal: $0.00";
+    saveProductCart();
+    return;
+  }
+
+  let subtotalCents = 0;
+  productCartItems.innerHTML = Object.entries(productCartQuantities).map(([id, quantity]) => {
+    const product = activeProducts.get(id);
+    const lineTotalCents = Math.round(Number(product.price) * 100) * quantity;
+    subtotalCents += lineTotalCents;
+    return `
+      <article class="product-cart-item">
+        <div>
+          <strong>${escapeHtml(product.name)}</strong>
+          <p>${escapeHtml(formatProductPrice(product.price))} each · ${escapeHtml(productStockLabel(product))}</p>
+          <p>Line total: ${escapeHtml(formatProductPrice(lineTotalCents / 100))}</p>
+        </div>
+        <div class="product-cart-controls" aria-label="Quantity for ${escapeHtml(product.name)}">
+          <button type="button" data-cart-action="decrease" data-product-id="${escapeHtml(id)}" aria-label="Decrease quantity of ${escapeHtml(product.name)}">−</button>
+          <span>${quantity}</span>
+          <button type="button" data-cart-action="increase" data-product-id="${escapeHtml(id)}" aria-label="Increase quantity of ${escapeHtml(product.name)}">+</button>
+          <button type="button" data-cart-action="remove" data-product-id="${escapeHtml(id)}" aria-label="Remove ${escapeHtml(product.name)} from cart">Remove</button>
+        </div>
+      </article>
+    `;
+  }).join("");
+  productCartSubtotal.textContent = `Subtotal: ${formatProductPrice(subtotalCents / 100)}`;
+  saveProductCart();
+}
+
+function renderCheckoutOrderSummary() {
+  const activeProducts = new Map(products.map(product => [String(product._id), product]));
+  let subtotalCents = 0;
+  const rows = Object.entries(productCartQuantities).map(([id, quantity]) => {
+    const product = activeProducts.get(id);
+    if (!product) return "";
+    const lineTotalCents = Math.round(Number(product.price) * 100) * quantity;
+    subtotalCents += lineTotalCents;
+    return `
+      <article class="product-cart-item checkout-summary-item">
+        <div>
+          <strong>${escapeHtml(product.name)}</strong>
+          <p>Quantity: ${quantity} · ${escapeHtml(formatProductPrice(product.price))} each</p>
+        </div>
+        <strong>${escapeHtml(formatProductPrice(lineTotalCents / 100))}</strong>
+      </article>
+    `;
+  }).filter(Boolean);
+
+  checkoutOrderSummary.innerHTML = rows.length ? rows.join("") : '<p class="product-cart-empty">Your cart is empty.</p>';
+  checkoutSubtotal.textContent = `Subtotal: ${formatProductPrice(subtotalCents / 100)}`;
+  continueToPaymentButton.disabled = rows.length === 0;
+}
+
+function renderCheckoutCustomerInfo() {
+  if (!checkoutCustomerInfo) return;
+  if (currentUser?.role === "user") {
+    checkoutCustomerInfo.innerHTML = `
+      <p><strong>Username:</strong> ${escapeHtml(currentUser.username)}</p>
+      <p><strong>Email:</strong> ${escapeHtml(currentUser.email)}</p>
+    `;
+    return;
+  }
+
+  checkoutCustomerInfo.innerHTML = `
+    <p>Guests can review the order. Log in or sign up before continuing to payment.</p>
+    <div class="checkout-auth-actions">
+      <button id="checkout-login" class="checkout-secondary-button" type="button">Log In</button>
+      <button id="checkout-signup" class="checkout-secondary-button" type="button">Sign Up</button>
+    </div>
+  `;
+}
+
+function setCheckoutStep(step) {
+  const paymentVisible = step === "payment";
+  checkoutReviewStep.hidden = paymentVisible;
+  checkoutPaymentStep.hidden = !paymentVisible;
+  productCheckoutTitle.textContent = paymentVisible ? "Payment" : "Checkout";
+}
+
+function openProductCheckout() {
+  renderCheckoutOrderSummary();
+  renderCheckoutCustomerInfo();
+  setCheckoutStep("review");
+  if (productCartDialog.open) productCartDialog.close();
+  productCheckoutDialog.showModal();
+}
+
+function addProductToCart(product) {
+  const stock = Number(product.stock);
+  if (!Number.isInteger(stock) || stock < 1) {
+    productStatus.textContent = "This product is currently unavailable.";
+    return;
+  }
+
+  const id = String(product._id);
+  const currentQuantity = productCartQuantities[id] || 0;
+  if (currentQuantity >= stock) {
+    productStatus.textContent = `Only ${stock} available for ${product.name}.`;
+    return;
+  }
+
+  productCartQuantities[id] = currentQuantity + 1;
+  renderProductCart();
+  productStatus.textContent = `${product.name} added to your cart.`;
+}
+
+function renderProductPagination(productCount) {
+  const pageCount = Math.ceil(productCount / PRODUCTS_PER_PAGE);
+  if (pageCount === 0) {
+    productPaginationBottom.innerHTML = "";
+    return;
+  }
+
+  const start = (currentProductPage - 1) * PRODUCTS_PER_PAGE + 1;
+  const end = Math.min(currentProductPage * PRODUCTS_PER_PAGE, productCount);
+  const countMarkup = `<span class="pagination-count">Showing ${start}–${end} of ${productCount} products</span>`;
+  if (pageCount === 1) {
+    productPaginationBottom.innerHTML = countMarkup;
+    return;
+  }
+
+  const firstPage = Math.max(1, Math.min(currentProductPage - 2, pageCount - 4));
+  const lastPage = Math.min(pageCount, firstPage + 4);
+  const pageButtons = [];
+
+  if (firstPage > 1) pageButtons.push('<button type="button" data-product-page="1">1</button>');
+  if (firstPage > 2) pageButtons.push('<span class="pagination-ellipsis" aria-hidden="true">…</span>');
+  for (let page = firstPage; page <= lastPage; page++) {
+    pageButtons.push(`<button type="button" data-product-page="${page}" ${page === currentProductPage ? 'aria-current="page"' : ""}>${page}</button>`);
+  }
+  if (lastPage < pageCount - 1) pageButtons.push('<span class="pagination-ellipsis" aria-hidden="true">…</span>');
+  if (lastPage < pageCount) pageButtons.push(`<button type="button" data-product-page="${pageCount}">${pageCount}</button>`);
+
+  productPaginationBottom.innerHTML = `
+    ${countMarkup}
+    <div class="pagination-controls">
+      <button type="button" data-product-page="${currentProductPage - 1}" ${currentProductPage === 1 ? "disabled" : ""} aria-label="Previous product page">‹ Previous</button>
+      ${pageButtons.join("")}
+      <button type="button" data-product-page="${currentProductPage + 1}" ${currentProductPage === pageCount ? "disabled" : ""} aria-label="Next product page">Next ›</button>
+    </div>
+  `;
+}
+
+function renderProducts() {
+  const selectedCategory = productCategory.value;
+  const visibleProducts = products
+    .map((product, index) => ({ product, index }))
+    .filter(({ product }) => !selectedCategory || product.category === selectedCategory);
+
+  if (visibleProducts.length === 0) {
+    productGrid.innerHTML = "";
+    productPaginationBottom.innerHTML = "";
+    productStatus.textContent = selectedCategory ? "No products found in this category." : "No products are available right now.";
+    return;
+  }
+
+  const pageCount = Math.ceil(visibleProducts.length / PRODUCTS_PER_PAGE);
+  if (currentProductPage > pageCount) currentProductPage = 1;
+  const start = (currentProductPage - 1) * PRODUCTS_PER_PAGE;
+  const pageProducts = visibleProducts.slice(start, start + PRODUCTS_PER_PAGE);
+
+  productStatus.textContent = "";
+  productGrid.innerHTML = pageProducts.map(({ product, index }) => `
+    <article class="product-card">
+      ${productImageMarkup(product)}
+      <p class="product-category">${escapeHtml(product.category)}</p>
+      <button class="product-details-trigger" type="button" data-product-index="${index}" aria-haspopup="dialog" aria-controls="product-detail-dialog">
+        ${escapeHtml(product.name)}
+      </button>
+      <p class="product-price">${escapeHtml(formatProductPrice(product.price))}</p>
+      <p class="product-availability">${escapeHtml(productStockLabel(product))}</p>
+      <button class="product-add-button" type="button" data-product-add="${escapeHtml(product._id)}">Add to Cart</button>
+    </article>
+  `).join("");
+  renderProductPagination(visibleProducts.length);
+}
+
+async function loadProducts() {
+  if (productsLoaded) return;
+  if (productsLoading) return productsLoadingPromise;
+  productsLoading = true;
+  productStatus.textContent = "Loading products…";
+
+  productsLoadingPromise = (async () => {
+    try {
+      const response = await fetch("/api/products", { credentials: "same-origin" });
+      if (!response.ok) throw new Error("Product catalog unavailable");
+      const result = await response.json();
+      products = Array.isArray(result) ? result : [];
+      const categories = [...new Set(products.map(product => product.category))].sort();
+      productCategory.innerHTML = `<option value="">All categories</option>${categories.map(category => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")}`;
+      renderProductCart();
+      productsLoaded = true;
+      renderProducts();
+    } catch (error) {
+      productStatus.textContent = "Unable to load products right now. Please try again later.";
+      productGrid.innerHTML = "";
+    } finally {
+      productsLoading = false;
+      productsLoadingPromise = null;
+    }
+  })();
+  return productsLoadingPromise;
+}
+
+function closeProductDialog() {
+  if (productDialog.open) productDialog.close();
+}
+
+productCategory.addEventListener("change", () => {
+  currentProductPage = 1;
+  renderProducts();
+});
+
+productPaginationBottom.addEventListener("click", event => {
+  const button = event.target.closest("button[data-product-page]");
+  if (!button || button.disabled) return;
+  const nextPage = Number(button.dataset.productPage);
+  const productCount = products.filter(product => !productCategory.value || product.category === productCategory.value).length;
+  const pageCount = Math.ceil(productCount / PRODUCTS_PER_PAGE);
+  if (!Number.isInteger(nextPage) || nextPage < 1 || nextPage > pageCount) return;
+  currentProductPage = nextPage;
+  renderProducts();
+  productGrid.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+cartToggle.addEventListener("click", async () => {
+  await loadProducts();
+  if (!productsLoaded) {
+    productCartItems.innerHTML = '<p class="product-cart-empty">Your cart is temporarily unavailable. Please try again.</p>';
+    productCartSubtotal.textContent = "";
+    proceedToCheckoutButton.disabled = true;
+    if (!productCartDialog.open) productCartDialog.showModal();
+    return;
+  }
+  renderProductCart();
+  if (!productCartDialog.open) productCartDialog.showModal();
+});
+
+productCartItems.addEventListener("click", event => {
+  const button = event.target.closest("button[data-cart-action][data-product-id]");
+  if (!button) return;
+  const id = button.dataset.productId;
+  const product = products.find(item => String(item._id) === id);
+  const action = button.dataset.cartAction;
+  if (!product || !productCartQuantities[id]) return;
+
+  if (action === "remove") {
+    delete productCartQuantities[id];
+  } else if (action === "decrease") {
+    productCartQuantities[id] -= 1;
+    if (productCartQuantities[id] <= 0) delete productCartQuantities[id];
+  } else if (action === "increase" && productCartQuantities[id] < product.stock) {
+    productCartQuantities[id] += 1;
+  }
+  renderProductCart();
+});
+
+closeProductCartButton.addEventListener("click", () => productCartDialog.close());
+productCartDialog.addEventListener("click", event => {
+  if (event.target === productCartDialog) productCartDialog.close();
+});
+proceedToCheckoutButton.addEventListener("click", openProductCheckout);
+
+checkoutCustomerInfo.addEventListener("click", event => {
+  if (event.target.closest("#checkout-login")) openUserAuth("login");
+  if (event.target.closest("#checkout-signup")) openUserAuth("signup");
+});
+
+continueToPaymentButton.addEventListener("click", () => {
+  if (currentUser?.role !== "user") {
+    openUserAuth("login");
+    return;
+  }
+  setCheckoutStep("payment");
+});
+
+backToCartButton.addEventListener("click", () => {
+  productCheckoutDialog.close();
+  renderProductCart();
+  productCartDialog.showModal();
+});
+
+backToCheckoutButton.addEventListener("click", () => {
+  setCheckoutStep("review");
+  renderCheckoutOrderSummary();
+  renderCheckoutCustomerInfo();
+});
+
+closeProductCheckoutButton.addEventListener("click", () => productCheckoutDialog.close());
+productCheckoutDialog.addEventListener("click", event => {
+  if (event.target === productCheckoutDialog) productCheckoutDialog.close();
+});
+
+productGrid.addEventListener("click", event => {
+  const addButton = event.target.closest("button[data-product-add]");
+  if (addButton) {
+    const product = products.find(item => String(item._id) === addButton.dataset.productAdd);
+    if (product) addProductToCart(product);
+    return;
+  }
+
+  const trigger = event.target.closest("button[data-product-index]");
+  if (!trigger) return;
+  const product = products[Number(trigger.dataset.productIndex)];
+  if (!product) return;
+
+  productDialogOpener = trigger;
+  productDialogTitle.textContent = String(product.name ?? "Product details");
+  productDialogContent.innerHTML = `
+    ${productImageMarkup(product, true)}
+    <p class="product-category">${escapeHtml(product.category)}</p>
+    <p class="product-price">${escapeHtml(formatProductPrice(product.price))}</p>
+    ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}
+    <p class="product-availability">${escapeHtml(productStockLabel(product))}</p>
+  `;
+  productDialog.showModal();
+});
+
+function handleProductImageFailure(event) {
+  const image = event.target;
+  if (!image.matches("img.product-image, img.product-detail-image")) return;
+  image.hidden = true;
+  const placeholder = image.nextElementSibling;
+  if (placeholder?.classList.contains("product-image-placeholder")) placeholder.hidden = false;
+}
+
+productGrid.addEventListener("error", handleProductImageFailure, true);
+productDialogContent.addEventListener("error", handleProductImageFailure, true);
+closeProductDialogButton.addEventListener("click", closeProductDialog);
+productDialog.addEventListener("click", event => {
+  if (event.target === productDialog) closeProductDialog();
+});
+productDialog.addEventListener("close", () => {
+  if (productDialogOpener?.isConnected) productDialogOpener.focus();
+  productDialogOpener = null;
 });
 
 // Home is the default page when the app first loads
