@@ -10,7 +10,7 @@ function userCookieOptions() {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    path: "/api/auth",
+    path: "/",
     maxAge: USER_SESSION_SECONDS * 1000
   };
 }

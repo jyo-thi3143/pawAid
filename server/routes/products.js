@@ -21,10 +21,13 @@ router.get("/", async (req, res) => {
     }
 
     const products = await Product.find(filter)
-      .select("name category price imageUrl description stock isActive createdAt updatedAt")
+      .select("name category price imageUrl description stock reservedStock isActive createdAt updatedAt")
       .sort({ category: 1, name: 1 })
       .lean();
-    return res.status(200).json(products);
+    return res.status(200).json(products.map(({ reservedStock, ...product }) => ({
+      ...product,
+      stock: product.stock == null ? null : Math.max(0, product.stock - (reservedStock ?? 0))
+    })));
   } catch (error) {
     return res.status(500).json({ message: "Unable to load products right now." });
   }

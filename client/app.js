@@ -49,16 +49,17 @@ const productCartSubtotal = document.getElementById("product-cart-subtotal");
 const closeProductCartButton = document.getElementById("close-product-cart");
 const proceedToCheckoutButton = document.getElementById("proceed-to-checkout");
 const productCheckoutDialog = document.getElementById("product-checkout-dialog");
-const productCheckoutTitle = document.getElementById("product-checkout-title");
 const closeProductCheckoutButton = document.getElementById("close-product-checkout");
-const checkoutReviewStep = document.getElementById("checkout-review-step");
 const checkoutOrderSummary = document.getElementById("checkout-order-summary");
 const checkoutSubtotal = document.getElementById("checkout-subtotal");
 const checkoutCustomerInfo = document.getElementById("checkout-customer-info");
 const continueToPaymentButton = document.getElementById("continue-to-payment");
-const checkoutPaymentStep = document.getElementById("checkout-payment-step");
+const orderConfirmation = document.getElementById("order-confirmation");
+const orderStatus = document.getElementById("order-status");
+const orderDetails = document.getElementById("order-details");
+const retryOrderStatus = document.getElementById("retry-order-status");
+const orderSignIn = document.getElementById("order-sign-in");
 const backToCartButton = document.getElementById("back-to-cart");
-const backToCheckoutButton = document.getElementById("back-to-checkout");
 const productDialog = document.getElementById("product-detail-dialog");
 const productDialogTitle = document.getElementById("product-dialog-title");
 const productDialogContent = document.getElementById("product-dialog-content");
@@ -111,6 +112,7 @@ let productsLoaded = false;
 let productsLoading = false;
 let productsLoadingPromise = null;
 let productDialogOpener = null;
+let resumeOrderAfterSignIn = false;
 let productCartQuantities = readProductCart();
 updateCartIcon();
 
@@ -123,23 +125,27 @@ function updateCartIcon() {
 
 function readProductCart() {
   try {
-    const storedCart = JSON.parse(localStorage.getItem("pawaid-product-cart") || "{}");
-    if (!storedCart || typeof storedCart !== "object" || Array.isArray(storedCart)) return {};
-    return Object.fromEntries(Object.entries(storedCart).filter(([id, quantity]) =>
-      /^[a-f\d]{24}$/i.test(id) && Number.isInteger(quantity) && quantity > 0
-    ));
+    return readCartState().quantities;
   } catch {
     return {};
   }
 }
 
-function saveProductCart() {
+async function changeProductCart(update) {
   try {
-    localStorage.setItem("pawaid-product-cart", JSON.stringify(productCartQuantities));
+    productCartQuantities = await updateCartStorage(state => update(state.quantities));
   } catch {
-    // The current page session cart remains usable if browser storage is unavailable.
+    // Keep the current page cart usable when browser storage is unavailable.
+    update(productCartQuantities);
   }
+  renderProductCart();
 }
+
+window.addEventListener("storage", event => {
+  if (event.key !== productCartStorageKey) return;
+  productCartQuantities = readProductCart();
+  renderProductCart();
+});
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -227,7 +233,7 @@ async function loadCurrentUser() {
   }
 
   setPublicUser(null);
-  if (!hasGuestChoiceBeenMade()) openUserAuth("welcome");
+  if (!orderConfirmation.open && !hasGuestChoiceBeenMade()) openUserAuth("welcome");
 }
 
 async function submitUserAuthForm(form, endpoint, messageElement, body) {
@@ -253,6 +259,10 @@ async function submitUserAuthForm(form, endpoint, messageElement, body) {
     setGuestChoiceMade();
     form.reset();
     if (userAuthDialog.open) userAuthDialog.close();
+    if (resumeOrderAfterSignIn) {
+      resumeOrderAfterSignIn = false;
+      confirmOrderReturn();
+    }
     return true;
   } catch (error) {
     messageElement.textContent = "Unable to connect right now. Please try again.";
@@ -516,25 +526,25 @@ function productStockLabel(product) {
 
 function renderProductCart() {
   const activeProducts = new Map(products.map(product => [String(product._id), product]));
-  productCartQuantities = Object.fromEntries(Object.entries(productCartQuantities)
-    .filter(([id, quantity]) => {
-      const product = activeProducts.get(id);
-      return product && Number.isInteger(quantity) && quantity > 0 && quantity <= product.stock;
-    }));
-
   const quantityTotal = Object.values(productCartQuantities).reduce((total, quantity) => total + quantity, 0);
   updateCartIcon();
-  proceedToCheckoutButton.disabled = quantityTotal === 0;
+  proceedToCheckoutButton.disabled = quantityTotal === 0 ||
+    Object.entries(productCartQuantities).some(([id, quantity]) => !(activeProducts.get(id)?.stock >= quantity));
   if (quantityTotal === 0) {
     productCartItems.innerHTML = '<p class="product-cart-empty">Your cart is empty.</p>';
     productCartSubtotal.textContent = "Subtotal: $0.00";
-    saveProductCart();
     return;
   }
 
   let subtotalCents = 0;
   productCartItems.innerHTML = Object.entries(productCartQuantities).map(([id, quantity]) => {
     const product = activeProducts.get(id);
+    if (!product) {
+      return `<article class="product-cart-item">
+        <p>Unavailable product · Quantity: ${quantity}</p>
+        <button type="button" data-cart-action="remove" data-product-id="${escapeHtml(id)}">Remove</button>
+      </article>`;
+    }
     const lineTotalCents = Math.round(Number(product.price) * 100) * quantity;
     subtotalCents += lineTotalCents;
     return `
@@ -554,7 +564,6 @@ function renderProductCart() {
     `;
   }).join("");
   productCartSubtotal.textContent = `Subtotal: ${formatProductPrice(subtotalCents / 100)}`;
-  saveProductCart();
 }
 
 function renderCheckoutOrderSummary() {
@@ -600,22 +609,14 @@ function renderCheckoutCustomerInfo() {
   `;
 }
 
-function setCheckoutStep(step) {
-  const paymentVisible = step === "payment";
-  checkoutReviewStep.hidden = paymentVisible;
-  checkoutPaymentStep.hidden = !paymentVisible;
-  productCheckoutTitle.textContent = paymentVisible ? "Payment" : "Checkout";
-}
-
 function openProductCheckout() {
   renderCheckoutOrderSummary();
   renderCheckoutCustomerInfo();
-  setCheckoutStep("review");
   if (productCartDialog.open) productCartDialog.close();
   productCheckoutDialog.showModal();
 }
 
-function addProductToCart(product) {
+async function addProductToCart(product) {
   const stock = Number(product.stock);
   if (!Number.isInteger(stock) || stock < 1) {
     productStatus.textContent = "This product is currently unavailable.";
@@ -623,15 +624,15 @@ function addProductToCart(product) {
   }
 
   const id = String(product._id);
-  const currentQuantity = productCartQuantities[id] || 0;
-  if (currentQuantity >= stock) {
-    productStatus.textContent = `Only ${stock} available for ${product.name}.`;
-    return;
-  }
-
-  productCartQuantities[id] = currentQuantity + 1;
-  renderProductCart();
-  productStatus.textContent = `${product.name} added to your cart.`;
+  await changeProductCart(quantities => {
+    const currentQuantity = quantities[id] || 0;
+    if (currentQuantity >= stock) {
+      productStatus.textContent = `Only ${stock} available for ${product.name}.`;
+      return;
+    }
+    quantities[id] = currentQuantity + 1;
+    productStatus.textContent = `${product.name} added to your cart.`;
+  });
 }
 
 function renderProductPagination(productCount) {
@@ -767,23 +768,23 @@ cartToggle.addEventListener("click", async () => {
   if (!productCartDialog.open) productCartDialog.showModal();
 });
 
-productCartItems.addEventListener("click", event => {
+productCartItems.addEventListener("click", async event => {
   const button = event.target.closest("button[data-cart-action][data-product-id]");
   if (!button) return;
   const id = button.dataset.productId;
   const product = products.find(item => String(item._id) === id);
   const action = button.dataset.cartAction;
-  if (!product || !productCartQuantities[id]) return;
-
-  if (action === "remove") {
-    delete productCartQuantities[id];
-  } else if (action === "decrease") {
-    productCartQuantities[id] -= 1;
-    if (productCartQuantities[id] <= 0) delete productCartQuantities[id];
-  } else if (action === "increase" && productCartQuantities[id] < product.stock) {
-    productCartQuantities[id] += 1;
-  }
-  renderProductCart();
+  await changeProductCart(quantities => {
+    if (!quantities[id]) return;
+    if (action === "remove") {
+      delete quantities[id];
+    } else if (action === "decrease") {
+      quantities[id] -= 1;
+      if (quantities[id] === 0) delete quantities[id];
+    } else if (action === "increase" && quantities[id] < product?.stock) {
+      quantities[id] += 1;
+    }
+  });
 });
 
 closeProductCartButton.addEventListener("click", () => productCartDialog.close());
@@ -797,24 +798,55 @@ checkoutCustomerInfo.addEventListener("click", event => {
   if (event.target.closest("#checkout-signup")) openUserAuth("signup");
 });
 
-continueToPaymentButton.addEventListener("click", () => {
+continueToPaymentButton.addEventListener("click", async () => {
   if (currentUser?.role !== "user") {
     openUserAuth("login");
     return;
   }
-  setCheckoutStep("payment");
+
+  const items = Object.entries(productCartQuantities).map(
+    ([productId, quantity]) => ({
+      productId,
+      quantity
+    })
+  );
+
+  if (items.length === 0) {
+    return;
+  }
+
+  continueToPaymentButton.disabled = true;
+  continueToPaymentButton.textContent = "Opening Stripe...";
+
+  try {
+    const response = await fetch("/api/stripe/create-checkout-session", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ items })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.url) {
+      throw new Error(data.error || data.message || "Unable to start payment.");
+    }
+
+    window.location.href = data.url;
+  } catch (error) {
+    console.error("Stripe checkout error:", error);
+    alert(error.message || "Unable to start payment. Please try again.");
+    continueToPaymentButton.disabled = false;
+    continueToPaymentButton.textContent = "Continue to Payment";
+  }
 });
 
 backToCartButton.addEventListener("click", () => {
   productCheckoutDialog.close();
   renderProductCart();
   productCartDialog.showModal();
-});
-
-backToCheckoutButton.addEventListener("click", () => {
-  setCheckoutStep("review");
-  renderCheckoutOrderSummary();
-  renderCheckoutCustomerInfo();
 });
 
 closeProductCheckoutButton.addEventListener("click", () => productCheckoutDialog.close());
@@ -1248,3 +1280,90 @@ submitForm.addEventListener("submit", async (e) => {
 // ============================================================
 // This runs immediately when app.js loads
 fetchVets();
+
+async function confirmOrderReturn() {
+  const params = new URLSearchParams(location.search);
+  const orderId = params.get("order_id");
+  const payment = params.get("payment");
+  if (!/^[a-f\d]{24}$/i.test(orderId || "") || !["success", "cancelled"].includes(payment)) return;
+
+  if (currentPageId !== "pet-essentials") navigateToPage("pet-essentials");
+  if (!orderConfirmation.open) orderConfirmation.showModal();
+  retryOrderStatus.hidden = true;
+  orderSignIn.hidden = true;
+  orderDetails.textContent = "";
+  orderStatus.textContent = payment === "cancelled" ? "Checking cancellation…" : "Confirming your payment…";
+  const endpoint = `/api/stripe/orders/${orderId}`;
+
+  try {
+    if (payment === "cancelled") {
+      await fetch(`${endpoint}/cancel`, { method: "POST", credentials: "same-origin" }).catch(() => {});
+    }
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const response = await fetch(endpoint, { credentials: "same-origin", cache: "no-store" });
+      if (response.status === 401) {
+        orderStatus.textContent = "Sign in with the account you used at checkout to view your order.";
+        orderSignIn.hidden = false;
+        return;
+      }
+      if (response.status === 404) {
+        orderStatus.textContent = "This order is unavailable for the signed-in account.";
+        return;
+      }
+      if (!response.ok) throw new Error("Unable to check order status");
+      let order = await response.json();
+
+      if (attempt === 0 && order.status === "pending") {
+        // Try Stripe directly once if webhook fulfillment hasn't reached PawAid.
+        const recovery = await fetch(`${endpoint}/reconcile`, {
+          method: "POST", credentials: "same-origin", cache: "no-store"
+        }).catch(() => null);
+        if (recovery?.ok) order = await recovery.json();
+      }
+
+      if (order.status === "paid") {
+        let cartUpdated = true;
+        try {
+          productCartQuantities = await updateCartStorage(state => applyPaidOrder(state, order));
+          renderProductCart();
+        } catch {
+          cartUpdated = false;
+        }
+        orderStatus.textContent = cartUpdated ? "Payment status: Paid" : "Payment status: Paid. Your cart could not be saved.";
+        retryOrderStatus.hidden = cartUpdated;
+        orderDetails.innerHTML = `
+          <p>Order number: ${escapeHtml(order.orderId)}</p>
+          <ul>${order.items.map(item => `<li>${escapeHtml(item.name)} × ${item.quantity}</li>`).join("")}</ul>
+          <p class="product-cart-subtotal">Total: ${escapeHtml(new Intl.NumberFormat("en-US", {
+            style: "currency", currency: order.currency
+          }).format(order.totalAmount / 100))}</p>`;
+        await productsLoadingPromise;
+        productsLoaded = false;
+        await loadProducts();
+        return;
+      }
+
+      if (order.status === "cancelled" || order.status === "failed") {
+        orderStatus.textContent = order.status === "cancelled" ? "Payment cancelled." : "Payment failed.";
+        return;
+      }
+      if (!orderConfirmation.open || attempt === 7) break;
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+
+    orderStatus.textContent = "Your order is still processing. Check again in a moment.";
+  } catch {
+    orderStatus.textContent = "We couldn’t check your order. Please try again.";
+  }
+  retryOrderStatus.hidden = false;
+}
+
+retryOrderStatus.addEventListener("click", confirmOrderReturn);
+orderSignIn.addEventListener("click", () => {
+  resumeOrderAfterSignIn = true;
+  orderConfirmation.close();
+  openUserAuth("login");
+});
+document.getElementById("close-order-confirmation").addEventListener("click", () => orderConfirmation.close());
+confirmOrderReturn();
