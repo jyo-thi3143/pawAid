@@ -307,11 +307,14 @@ header p {
 
 .filters input,
 .filters select {
+  height: 3.25rem;
   padding: 0.85rem 1rem;
   border: 1px solid #dfd2c3;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.9);
+  font-family: inherit;
   font-size: 0.95rem;
+  line-height: 1.2;
   flex: 1;
   min-width: 170px;
   outline: none;
@@ -320,6 +323,16 @@ header p {
     border-color 0.2s,
     box-shadow 0.2s,
     transform 0.2s;
+}
+
+.filters select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.6rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%235f736a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.95rem center;
+  background-size: 0.75rem 0.5rem;
 }
 
 .filters input:focus,
@@ -349,6 +362,7 @@ header p {
 }
 
 #search-btn,
+#nearby-search-btn,
 .submit-section button[type="submit"] {
   background: linear-gradient(
     135deg,
@@ -360,12 +374,27 @@ header p {
 }
 
 #search-btn:hover,
+#nearby-search-btn:hover,
 .submit-section button[type="submit"]:hover {
   background: linear-gradient(
     135deg,
     var(--brand-deep) 0%,
     #2f7d5c 100%
   );
+}
+
+.nearby-search-status {
+  max-width: 1180px;
+  margin: 0.65rem auto 0;
+  padding: 0 1rem;
+  color: var(--brand-deep);
+  font-size: 0.92rem;
+}
+
+.vet-distance {
+  color: var(--brand-deep);
+  font-size: 0.9rem;
+  font-weight: 700;
 }
 
 #clear-btn {

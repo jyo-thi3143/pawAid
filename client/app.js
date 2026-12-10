@@ -30,7 +30,10 @@ const currentUserLoginForm = document.getElementById("user-login-form");
 const currentUserSignupForm = document.getElementById("user-signup-form");
 const zipInput        = document.getElementById("zip-input");
 const serviceSelect   = document.getElementById("service-select");
+const distanceRadius  = document.getElementById("distance-radius");
 const searchBtn       = document.getElementById("search-btn");
+const nearbySearchBtn = document.getElementById("nearby-search-btn");
+const nearbySearchStatus = document.getElementById("nearby-search-status");
 const clearBtn        = document.getElementById("clear-btn");
 const submitForm      = document.getElementById("submit-form");
 const formMessage     = document.getElementById("form-message");
@@ -73,6 +76,7 @@ let currentVets = [];
 let currentPage = 1;
 let dialogOpener = null;
 let currentUser = null;
+let currentCoordinates = null;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -431,7 +435,7 @@ navLinks[0].setAttribute("aria-current", "page");
 // FUNCTION 1 — fetchVets(zip, service)
 // Fetches vet listings from the API and displays them
 // ============================================================
-async function fetchVets(zip = "", service = "") {
+async function fetchVets(zip = "", service = "", coordinates = null, radiusMiles = Number(distanceRadius.value)) {
   currentPage = 1;
   // Build the URL — add filters if they exist
   // e.g. http://localhost:5001/api/vets?zip=11226&service=vaccines
@@ -439,6 +443,11 @@ async function fetchVets(zip = "", service = "") {
   const params = [];
   if (zip)     params.push(`zip=${encodeURIComponent(zip)}`);
   if (service) params.push(`service=${encodeURIComponent(service)}`);
+  if (coordinates) {
+    params.push(`lat=${encodeURIComponent(coordinates.latitude)}`);
+    params.push(`lng=${encodeURIComponent(coordinates.longitude)}`);
+    params.push(`radiusMiles=${encodeURIComponent(radiusMiles)}`);
+  }
   if (params.length > 0) url += "?" + params.join("&");
 
   try {
@@ -460,6 +469,12 @@ async function fetchVets(zip = "", service = "") {
     currentVets = [];
     paginationBottom.innerHTML = "";
   }
+}
+
+function formatDistance(vet) {
+  if (vet.distanceMiles === undefined || vet.distanceMiles === null || vet.distanceMiles === "") return "";
+  const distance = Number(vet.distanceMiles);
+  return Number.isFinite(distance) && distance >= 0 ? distance.toFixed(1) : "";
 }
 
 
@@ -496,6 +511,7 @@ function renderVetDetails(vet) {
       ${costTypes}
     </div>
     ${formatVetLocation(vet) ? `<p class="address">📍 ${formatVetLocation(vet)}</p>` : ""}
+    ${formatDistance(vet) ? `<p class="vet-distance">${formatDistance(vet)} miles away</p>` : ""}
     ${vet.phone ? `<p class="phone">📞 ${escapeHtml(vet.phone)}</p>` : ""}
     ${safeHttpUrl(vet.website) ? `<p><a href="${escapeHtml(safeHttpUrl(vet.website))}" target="_blank" rel="noopener noreferrer">🌐 Visit Website</a></p>` : ""}
     ${services ? `<div class="services">${services}</div>` : ""}
@@ -536,6 +552,8 @@ function displayVets(vets) {
         : ""
       }
 
+      ${formatDistance(vet) ? `<p class="vet-distance">${formatDistance(vet)} miles away</p>` : ""}
+
       ${vet.phone ? `<p class="phone">📞 ${escapeHtml(vet.phone)}</p>` : ""}
 
       ${safeHttpUrl(vet.website)
@@ -572,7 +590,8 @@ async function confirmVet(id) {
     // Refresh the listings so the new count appears
     fetchVets(
       zipInput.value.trim(),
-      serviceSelect.value
+      serviceSelect.value,
+      currentCoordinates
     );
 
   } catch (error) {
@@ -678,7 +697,44 @@ searchBtn.addEventListener("click", () => {
   // .trim() removes accidental spaces before/after
   const zip     = zipInput.value.trim();
   const service = serviceSelect.value;
-  fetchVets(zip, service);
+  fetchVets(zip, service, currentCoordinates);
+});
+
+nearbySearchBtn.addEventListener("click", () => {
+  if (!navigator.geolocation) {
+    nearbySearchStatus.textContent = "Location search is not available in this browser.";
+    nearbySearchStatus.hidden = false;
+    return;
+  }
+
+  currentCoordinates = null;
+  nearbySearchBtn.disabled = true;
+  nearbySearchStatus.textContent = "Finding your location…";
+  nearbySearchStatus.hidden = false;
+  navigator.geolocation.getCurrentPosition(
+    position => {
+      currentCoordinates = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude
+      };
+      const radiusMiles = Number(distanceRadius.value);
+      nearbySearchStatus.textContent = `Nearby search active: within ${radiusMiles} miles.`;
+      nearbySearchBtn.disabled = false;
+      fetchVets(zipInput.value.trim(), serviceSelect.value, currentCoordinates, radiusMiles);
+    },
+    () => {
+      nearbySearchStatus.textContent = "We could not access your location. Check your browser permission and try again.";
+      nearbySearchBtn.disabled = false;
+    },
+    { enableHighAccuracy: false, maximumAge: 300000, timeout: 10000 }
+  );
+});
+
+distanceRadius.addEventListener("change", () => {
+  if (!currentCoordinates) return;
+  const radiusMiles = Number(distanceRadius.value);
+  nearbySearchStatus.textContent = `Nearby search active: within ${radiusMiles} miles.`;
+  fetchVets(zipInput.value.trim(), serviceSelect.value, currentCoordinates, radiusMiles);
 });
 
 
@@ -688,6 +744,10 @@ searchBtn.addEventListener("click", () => {
 clearBtn.addEventListener("click", () => {
   zipInput.value      = "";
   serviceSelect.value = "";
+  currentCoordinates = null;
+  nearbySearchStatus.textContent = "";
+  nearbySearchStatus.hidden = true;
+  distanceRadius.value = "5";
   fetchVets(); // fetch all with no filters
 });
 

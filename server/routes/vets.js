@@ -10,6 +10,16 @@ const EDITABLE_FIELDS = [
   "sourceUrls", "verifiedAt", "verificationStatus", "nextReviewAt",
   "lastContactedAt", "isFree", "notes"
 ];
+const METERS_PER_MILE = 1609.344;
+const DEFAULT_RADIUS_MILES = 5;
+const MAX_RADIUS_MILES = 100;
+const GEO_NUMBER_PATTERN = /^-?(?:\d+\.?\d*|\.\d+)$/;
+
+function parseGeoNumber(value) {
+  if (typeof value !== "string" || value.length > 32 || !GEO_NUMBER_PATTERN.test(value)) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
 
 function validateVetInput(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "Listing data must be an object";
@@ -51,6 +61,34 @@ router.get("/", async (req, res) => {
       return res.status(400).json({ message: "Invalid service" });
     }
 
+    const geoParams = ["lat", "lng", "radiusMiles"];
+    const hasGeoSearch = geoParams.some(param => Object.hasOwn(req.query, param));
+    let latitude;
+    let longitude;
+    let radiusMiles = DEFAULT_RADIUS_MILES;
+
+    if (hasGeoSearch) {
+      if (!Object.hasOwn(req.query, "lat") || !Object.hasOwn(req.query, "lng")) {
+        return res.status(400).json({ message: "Latitude and longitude are required for distance search" });
+      }
+
+      latitude = parseGeoNumber(req.query.lat);
+      longitude = parseGeoNumber(req.query.lng);
+      if (latitude === null || latitude < -90 || latitude > 90) {
+        return res.status(400).json({ message: "Latitude must be between -90 and 90" });
+      }
+      if (longitude === null || longitude < -180 || longitude > 180) {
+        return res.status(400).json({ message: "Longitude must be between -180 and 180" });
+      }
+
+      if (Object.hasOwn(req.query, "radiusMiles")) {
+        radiusMiles = parseGeoNumber(req.query.radiusMiles);
+        if (radiusMiles === null || radiusMiles <= 0 || radiusMiles > MAX_RADIUS_MILES) {
+          return res.status(400).json({ message: `Radius must be greater than 0 and no more than ${MAX_RADIUS_MILES} miles` });
+        }
+      }
+    }
+
     let filter =
     {
       isApproved: true,
@@ -59,6 +97,32 @@ router.get("/", async (req, res) => {
 
     if (zip) filter.zip = zip;
     if (service) filter.services = { $in: [service] };
+
+    if (hasGeoSearch) {
+      const vets = await Vet.aggregate([
+        {
+          $geoNear: {
+            near: {
+              type: "Point",
+              coordinates: [longitude, latitude]
+            },
+            key: "location",
+            distanceField: "distanceMeters",
+            maxDistance: radiusMiles * METERS_PER_MILE,
+            spherical: true,
+            query: filter
+          }
+        },
+        {
+          $addFields: {
+            distanceMiles: { $divide: ["$distanceMeters", METERS_PER_MILE] }
+          }
+        },
+        { $sort: { distanceMeters: 1 } },
+        { $project: { distanceMeters: 0 } }
+      ]);
+      return res.status(200).json(vets);
+    }
 
     const vets = await Vet.find(filter).sort({ createdAt: -1 });
 

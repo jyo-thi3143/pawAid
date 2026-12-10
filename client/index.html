@@ -151,10 +151,19 @@
         <option value="medication">Medication</option>
       </select>
 
+      <select id="distance-radius" aria-label="Nearby search radius">
+        <option value="5">Within 5 miles</option>
+        <option value="10">Within 10 miles</option>
+        <option value="25">Within 25 miles</option>
+        <option value="50">Within 50 miles</option>
+      </select>
+
       <button id="search-btn">Search</button>
+      <button id="nearby-search-btn" type="button">Use my location</button>
       <button id="clear-btn">Clear</button>
 
     </div>
+    <p id="nearby-search-status" class="nearby-search-status" role="status" hidden></p>
 
 
     <!-- Vet listings displayed based on the user's search and filter choices -->

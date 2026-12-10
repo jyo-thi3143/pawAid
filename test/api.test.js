@@ -89,6 +89,14 @@ function validVet(overrides = {}) {
   };
 }
 
+function vetAt(name, longitude, latitude, overrides = {}) {
+  return validVet({
+    name,
+    location: { type: "Point", coordinates: [longitude, latitude] },
+    ...overrides
+  });
+}
+
 describe("User authentication API", () => {
   test("signs up a user and sets an HTTP-only, scoped session cookie without returning a hash", async () => {
     const agent = request.agent(app);
@@ -267,6 +275,54 @@ describe("Public vet API", () => {
     expect(valid.body.report.details).toBe("The link needs review.");
     expect(invalidReason.status).toBe(400);
     expect(longDetails.status).toBe(400);
+  });
+});
+
+describe("Geographic vet search", () => {
+  test("returns only locations inside the radius, nearest first, with distance in miles", async () => {
+    await Vet.create([
+      vetAt("Nearest clinic", -73.989, 40.75),
+      vetAt("Farther clinic", -73.98, 40.75),
+      vetAt("Outside radius", -73.95, 40.75),
+      validVet({ name: "No coordinates" })
+    ]);
+
+    const response = await request(app).get("/api/vets?lat=40.75&lng=-73.99&radiusMiles=1");
+
+    expect(response.status).toBe(200);
+    expect(response.body.map(vet => vet.name)).toEqual(["Nearest clinic", "Farther clinic"]);
+    expect(response.body[0].distanceMiles).toBeGreaterThanOrEqual(0);
+    expect(response.body[0].distanceMiles).toBeLessThan(response.body[1].distanceMiles);
+    expect(response.body[1].distanceMiles).toBeLessThanOrEqual(1);
+    expect(response.body.every(vet => typeof vet.distanceMiles === "number")).toBe(true);
+  });
+
+  test("accepts a latitude/longitude search with the default five-mile radius", async () => {
+    await Vet.create([
+      vetAt("Within default radius", -73.95, 40.75),
+      vetAt("Outside default radius", -73.8, 40.75)
+    ]);
+
+    const response = await request(app).get("/api/vets?lat=40.75&lng=-73.99");
+
+    expect(response.status).toBe(200);
+    expect(response.body.map(vet => vet.name)).toEqual(["Within default radius"]);
+  });
+
+  test("rejects invalid coordinates, incomplete geographic input, and invalid radii", async () => {
+    const invalidLatitude = await request(app).get("/api/vets?lat=91&lng=-73.99");
+    const malformedLatitude = await request(app).get("/api/vets?lat=NaN&lng=-73.99");
+    const invalidLongitude = await request(app).get("/api/vets?lat=40.75&lng=181");
+    const missingLongitude = await request(app).get("/api/vets?lat=40.75");
+    const zeroRadius = await request(app).get("/api/vets?lat=40.75&lng=-73.99&radiusMiles=0");
+    const excessiveRadius = await request(app).get("/api/vets?lat=40.75&lng=-73.99&radiusMiles=101");
+    const malformedRadius = await request(app).get("/api/vets?lat=40.75&lng=-73.99&radiusMiles=nearby");
+    const radiusWithoutCoordinates = await request(app).get("/api/vets?radiusMiles=5");
+
+    for (const response of [invalidLatitude, malformedLatitude, invalidLongitude, missingLongitude,
+      zeroRadius, excessiveRadius, malformedRadius, radiusWithoutCoordinates]) {
+      expect(response.status).toBe(400);
+    }
   });
 });
 
