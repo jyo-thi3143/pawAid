@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Stripe = require("stripe");
 const { requireUser } = require("../auth");
 const Order = require("../models/Order");
+const { logServerFailure } = require("../utils/serverDiagnostics");
 const Product = require("../models/Product");
 const { stripeClient, matchesOrder, settleOrder, reconcilePayment } = require("../services/stripeOrders");
 
@@ -33,12 +34,23 @@ router.post("/create-checkout-session", requireUser, async (req, res) => {
   let order;
   let session;
   let stripe;
+  let stage = "read_catalog";
+  const startedAt = Date.now();
+  const logFailure = (event, error) => logServerFailure(event, error, {
+    stage,
+    elapsedMs: Date.now() - startedAt,
+    mongoReadyState: mongoose.connection.readyState,
+    pendingOrderCreated: Boolean(order),
+    stripeSessionCreated: Boolean(session?.id)
+  });
+
   try {
     const products = await Product.find({ _id: { $in: [...quantities.keys()] }, isActive: true }).lean();
     if (products.length !== quantities.size) {
       return res.status(400).json({ error: "One or more products are unavailable." });
     }
 
+    stage = "price_cart";
     const orderItems = products.map(product => {
       const quantity = quantities.get(String(product._id));
       if (!Number.isSafeInteger(product.stock) || product.stock - (product.reservedStock ?? 0) < quantity) {
@@ -53,11 +65,26 @@ router.post("/create-checkout-session", requireUser, async (req, res) => {
       return res.status(400).json({ error: "The order must have a valid, positive total." });
     }
 
+    stage = "initialize_stripe";
     stripe = stripeClient();
-    if (!process.env.STRIPE_WEBHOOK_SECRET) throw new Error("Stripe webhook secret required");
-    const clientUrl = new URL(process.env.CLIENT_URL || "http://localhost:5001");
+    stage = "validate_checkout_environment";
+    if (!/^whsec_\S+$/.test(process.env.STRIPE_WEBHOOK_SECRET || "")) {
+      throw Object.assign(new Error("Stripe webhook secret required"), { code: "STRIPE_WEBHOOK_SECRET_INVALID" });
+    }
+    const vercelDeployment = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+    const clientUrl = new URL(process.env.CLIENT_URL || (vercelDeployment ? "" : "http://localhost:5001"));
+    if (
+      clientUrl.username || clientUrl.password ||
+      !["http:", "https:"].includes(clientUrl.protocol) ||
+      (vercelDeployment && clientUrl.protocol !== "https:")
+    ) {
+      throw Object.assign(new Error("Invalid checkout return origin"), { code: "CLIENT_URL_INVALID" });
+    }
+
+    stage = "create_pending_order";
     order = await Order.create({ userId: req.user.id, items: orderItems, totalAmount, currency });
     const returnUrl = new URL("/", clientUrl).href;
+    stage = "create_stripe_session";
     session = await stripe.checkout.sessions.create({
       mode: "payment",
       line_items: orderItems.map(item => ({
@@ -75,10 +102,13 @@ router.post("/create-checkout-session", requireUser, async (req, res) => {
       metadata: { orderId: order.id }
     }, { idempotencyKey: `pawaid-checkout-${order.id}` });
 
+    stage = "validate_stripe_session";
     if (!session.id || !session.url || session.livemode !== false) throw new Error("Invalid Stripe Checkout Session");
 
     // The customer only receives the URL once every item is reserved.
+    stage = "start_reservation_transaction";
     await mongoose.connection.transaction(async dbSession => {
+      stage = "reserve_inventory";
       for (const item of orderItems) {
         const result = await Product.updateOne({
           _id: item.productId,
@@ -91,34 +121,37 @@ router.post("/create-checkout-session", requireUser, async (req, res) => {
         }, { $inc: { reservedStock: item.quantity } }, { session: dbSession });
         if (!result.modifiedCount) throw new StockError();
       }
+      stage = "link_order_to_stripe_session";
       const linked = await Order.updateOne({ _id: order.id, status: "pending" }, {
         $set: { stripeSessionId: session.id }
       }, { session: dbSession });
       if (!linked.modifiedCount) throw new Error("Unable to link checkout session");
+      stage = "commit_reservation_transaction";
     });
 
+    stage = "send_checkout_url";
     return res.json({ url: session.url, orderId: order.id });
   } catch (error) {
+    if (!(error instanceof StockError)) logFailure("stripe_checkout_failed", error);
     // If a transaction committed despite an ambiguous result, keep the linked
     // order pending so the expiration webhook can release its reservation.
     try {
       if (session?.id) await stripe.checkout.sessions.expire(session.id);
-    } catch {
-      console.error("Unable to expire an undisclosed Stripe Checkout Session");
+    } catch (cleanupError) {
+      logFailure("stripe_checkout_expiration_failed", cleanupError);
     }
     if (order) {
       try {
         await Order.updateOne({ _id: order.id, status: "pending", stripeSessionId: { $exists: false } }, {
           $set: { status: "failed", failedAt: new Date() }
         });
-      } catch {
-        console.error("Unable to record checkout failure");
+      } catch (cleanupError) {
+        logFailure("stripe_checkout_order_cleanup_failed", cleanupError);
       }
     }
     if (error instanceof StockError) {
       return res.status(409).json({ error: "One or more products do not have enough stock." });
     }
-    console.error("Unable to create Stripe Checkout Session");
     return res.status(500).json({ error: "Unable to create Stripe checkout session." });
   }
 });

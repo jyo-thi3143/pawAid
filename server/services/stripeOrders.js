@@ -5,7 +5,11 @@ const Product = require("../models/Product");
 
 function stripeClient() {
   const key = process.env.STRIPE_SECRET_KEY;
-  if (!/^(sk|rk)_test_/.test(key || "")) throw new Error("Stripe test key required");
+  if (!/^(sk|rk)_test_\S+$/.test(key || "")) {
+    const error = new Error("Stripe test key required");
+    error.code = key ? "STRIPE_TEST_KEY_REQUIRED" : "STRIPE_KEY_MISSING";
+    throw error;
+  }
   return new Stripe(key);
 }
 

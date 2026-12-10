@@ -1,5 +1,6 @@
 require("dotenv").config({
-  path: require("path").join(__dirname, "../.env")
+  path: require("path").join(__dirname, "../.env"),
+  quiet: true
 });
 
 const express = require("express");
@@ -7,6 +8,7 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const path = require("path");
 const os = require("os");
+const { logServerFailure } = require("./utils/serverDiagnostics");
 
 const app = express();
 
@@ -24,7 +26,7 @@ async function connectToDatabase() {
   }
 
   if (!MONGO_URI) {
-    throw new Error("MONGO_URI environment variable is not set");
+    throw Object.assign(new Error("MONGO_URI environment variable is not set"), { code: "MONGO_URI_MISSING" });
   }
 
   if (!mongoConnectionPromise) {
@@ -50,7 +52,7 @@ app.use("/api", async (req, res, next) => {
     await connectToDatabase();
     next();
   } catch (error) {
-    console.error("MongoDB connection failed");
+    logServerFailure("mongo_connection_failed", error, { mongoReadyState: mongoose.connection.readyState });
 
     res.status(500).json({
       message: "Database connection failed"

@@ -590,16 +590,59 @@ describe("Stripe test checkout and fulfillment", () => {
     expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 3 });
   });
 
-  test("marks session creation failures failed without reserving inventory", async () => {
-    stripe.checkout.sessions.create.mockRejectedValueOnce(new Error("Mock Stripe outage"));
+  test("logs safe Stripe diagnostics and marks the order failed without reserving inventory", async () => {
+    const sensitive = "sk_test_never_print customer@example.test mongodb://user:pass@host whsec_never_print";
+    const { errors } = jest.requireActual("stripe");
+    stripe.checkout.sessions.create.mockRejectedValueOnce(new errors.StripeInvalidRequestError({
+      message: sensitive, statusCode: 400, param: "expires_at", requestId: "req_testdiagnostics",
+      headers: { authorization: sensitive }
+    }));
     const log = jest.spyOn(console, "error").mockImplementation(() => {});
     try {
-      expect((await checkout()).status).toBe(500);
+      const response = await checkout();
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: "Unable to create Stripe checkout session." });
+      expect(log.mock.calls).toHaveLength(1);
+      expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+        event: "stripe_checkout_failed",
+        stage: "create_stripe_session",
+        errorType: "StripeInvalidRequestError",
+        stripeParameter: "expires_at",
+        stripeRequestId: "req_testdiagnostics",
+        upstreamHttpStatus: 400,
+        pendingOrderCreated: true,
+        stripeSessionCreated: false
+      });
+      expect(log.mock.calls[0][0]).not.toMatch(/never_print|customer@example|mongodb:\/\//);
     } finally {
       log.mockRestore();
     }
     expect(await Order.findOne()).toMatchObject({ status: "failed", failedAt: expect.any(Date) });
     expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+  });
+
+  test("logs the failing reservation stage and rolls back stock when session linking fails", async () => {
+    const { MongoServerError } = mongoose.mongo;
+    const mongoError = new MongoServerError({ message: "mongodb://user:pass@host", code: 13 });
+    const update = jest.spyOn(Order, "updateOne").mockRejectedValueOnce(mongoError);
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await checkout()).status).toBe(500);
+      expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+        event: "stripe_checkout_failed",
+        stage: "link_order_to_stripe_session",
+        errorType: "MongoServerError",
+        code: 13,
+        stripeSessionCreated: true
+      });
+      expect(log.mock.calls[0][0]).not.toContain("user:pass");
+      expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith("cs_test_1");
+      expect(await Order.findOne()).toMatchObject({ status: "failed" });
+      expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+    } finally {
+      update.mockRestore();
+      log.mockRestore();
+    }
   });
 
   test("verifies raw webhook signatures and updates inventory exactly once across concurrent deliveries", async () => {
