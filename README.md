@@ -1,125 +1,88 @@
+# PawAid
 
-# PawAid 🐾
-A web app that helps low-income pet owners find affordable or free vet services.
-## Live App
-👉 👉 https://pawaid-qjk4.vercel.app/
+PawAid is a web application that helps pet owners find affordable veterinary care and shop for basic pet supplies. It was developed as a senior capstone project for CISC 4900 at Brooklyn College in Fall 2026.
+
+**Live demo:** https://pawaid-one.vercel.app/
 
 ## Features
 
-- Search veterinary listings by ZIP code
-- Filter listings by veterinary service
-- Submit new veterinary listings
-- Admin review and approval
-- Edit and delete listings through the admin portal
-- Duplicate listing checks
-- API support for community confirmations and reports
+- **Veterinary directory:** Search approved listings by ZIP code or service. Use browser location to find listings within a selected radius. Listing details include contact information, available services, and verification status when available.
+- **Listing moderation:** Visitors can submit listings for review. Administrators can approve, edit, remove, and restore listings through a dedicated dashboard.
+- **Pet Essentials:** Browse products by category, check stock, and add items to a cart. Guest carts and signed-in customer carts are stored separately.
+- **Checkout and order confirmation:** Signed-in customers can complete a Stripe sandbox checkout. PawAid verifies payment server-side, updates inventory, and removes the purchased quantities from the cart after confirmation.
 
-## Technologies
+Checkout uses Stripe test mode and does not process real charges.
 
-- HTML, CSS, JavaScript — Frontend
-- Node.js — Server-side JavaScript runtime
-- Express.js — Backend API and routing
-- MongoDB — Database
-- Mongoose — Database modeling and validation
-- Nodemon — Development tool
-- Git/GitHub — Version control
-- Vercel — Deployment
+## Technology Stack
 
-These tools were selected because they support the project's frontend, REST API, database, version control, and deployment requirements.
+| Component | Technology |
+| --- | --- |
+| Frontend | HTML, CSS, and JavaScript |
+| Backend | Node.js and Express |
+| Database | MongoDB Atlas and Mongoose |
+| Authentication | bcrypt password hashing and JWT sessions in HttpOnly cookies |
+| Payments | Stripe Checkout and signed webhooks |
+| Testing | Jest, Supertest, and MongoDB Memory Server |
+| Hosting | Vercel |
 
+## Local Setup
 
-## How to Run
-
-1. Clone the repository.
-
-2. Install the dependencies:
-
-   ```bash
-   npm install
-   ```
-
-3. Create a `.env` file in the project root and add your MongoDB connection string:
-
-   ```env
-   MONGO_URI=your_mongodb_connection_string
-   ```
-
-   Replace the placeholder with your own MongoDB connection string.
-
-   **Note:** Do not share or commit your `.env` file because it contains private credentials.
-
-4. Start the development server:
-
-   ```bash
-   npm run dev
-   ```
-
-5. Visit:
-
-   `http://localhost:5001`
-
-## API Routes
-| Method | URL | What it does |
-|--------|-----|--------------|
-| GET | /api/vets | Get all listings |
-| GET | /api/vets/:id | Get one listing |
-| POST | /api/vets | Add a listing |
-| PUT | /api/vets/:id | Update a listing |
-| DELETE | /api/vets/:id | Delete a listing |
-
-## Project Status
-The core application functionality has been implemented, including veterinary listing submission, search and filtering, admin review, duplicate prevention, and community feedback.
-Current development focuses on:
-- Verifying real veterinary service information
-- Geolocation and distance-based search
-- Admin authentication and API security
-- Automated testing
-- Stronger input validation
-- Accessibility and UI improvements
-
-## AI Tools Used
-GitHub Copilot was used during development as an AI-assisted coding tool. Copilot instructions were included in the repository to provide project-specific context and guidelines.
-
-AI assistance was used to support coding, explain code, troubleshoot issues, and suggest implementation approaches. Suggestions were reviewed and tested before being incorporated into the project.
-
-## Third-Party Libraries
-PawAid uses open-source packages listed in package.json. Their licenses and usage terms should be followed according to their respective licenses.
-
-## Author
-JYO - CISC 4900, Brooklyn College, Fall 2026
-
-## Checkout reservation recovery
-
-Use a development or authorized operations database and the Stripe sandbox key belonging to the order. Preview the result for one order before applying it:
+**Requirements:** Node.js 24.x, npm, a development MongoDB replica set or Atlas database, and a Stripe sandbox for checkout testing.
 
 ```sh
-node server/reconcileOrder.js <order-id>
-node server/reconcileOrder.js <order-id> --apply
+git clone https://github.com/jyo-thi3143/pawAid.git
+cd pawAid
+npm ci
 ```
 
-The first command reads MongoDB and Stripe and reports the current and proposed order status without writes. Run the second command only after verifying the database target and proposed status. It checks Stripe again and applies the same transaction used by checkout reconciliation. Repeating a completed recovery leaves stock unchanged. The command does not create a payment or expire a Stripe session.
+Create a `.env` file in the project root with the following variables. Replace the placeholders with your own development values.
 
-Open and processing payments retain their reservations. For a completed, unpaid session with a PaymentIntent that requires a payment method, recovery requires the matching Stripe asynchronous failure event. If Stripe no longer retains the event, or it falls outside the bounded event lookup, the order remains pending. Use the sandbox dashboard and webhook delivery history to investigate.
+| Variable | Purpose |
+| --- | --- |
+| `MONGO_URI` | MongoDB connection URI for the development database |
+| `CLIENT_URL` | Local application origin, typically `http://localhost:5001` |
+| `JWT_SECRET` | Signing secret for customer sessions |
+| `ADMIN_JWT_SECRET` | Separate signing secret for administrator sessions |
+| `ADMIN_USERNAME` | Local administrator username |
+| `ADMIN_PASSWORD_HASH` | Bcrypt hash of the administrator password |
+| `STRIPE_SECRET_KEY` | Stripe sandbox API key |
+| `STRIPE_WEBHOOK_SECRET` | Stripe CLI signing secret for local webhooks |
 
-## Authentication attempt limits
+Keep `.env` out of version control. Use a separate development database and credentials for local testing.
 
-Admin login and signup allow five attempts each per IP per 15-minute window. User login allows ten. MongoDB stores shared counters in `authratelimits`, using the built-in unique `_id` index. Mongoose creates the `expiresAt` TTL index automatically when automatic index creation is enabled. If indexes are managed separately, create `{ expiresAt: 1 }` with `expireAfterSeconds: 0`. The database user needs access to read and write the counter collection.
+Start the server:
 
-## Manual Pet Essentials inventory in MongoDB Atlas
+```sh
+npm run dev
+```
 
-Use Atlas to add or edit product records with a unique `normalizedName`, a supported category, an HTTP(S) image URL, and a valid price. Use whole, non-negative counts for stock. The storefront treats a missing or null stock count as unavailable.
+Open `http://localhost:5001` for the public application or `http://localhost:5001/admin.html` for the administrator dashboard.
 
-- `stock` is the physical quantity still on hand. It includes units currently held for unpaid checkouts.
-- `reservedStock` is the quantity held by pending checkout. Leave this field to PawAid's checkout and recovery code.
-- Available inventory is `stock - reservedStock`, with a display floor of zero. A paid order decrements both values. Expiration or terminal payment failure decrements only the reservation.
+For Stripe CLI setup, development catalog initialization, and Vercel configuration, see the [capstone handoff](docs/capstone-handoff.md).
 
-When adding stock, increase the physical count. When correcting it downward, keep `stock` at least as high as `reservedStock` and avoid editing stock during an active settlement. Set `isActive: false` to hide a product and prevent new reservations. Keep the record while any reservation or order can still reference it. Prefer deactivation for retired products so historical references remain intact. Use the reconciliation command to resolve stale holds.
+## Testing
 
-## Phase 2 deployment setup
+```sh
+npm test
+```
 
-- Configure a distinct, strong `ADMIN_JWT_SECRET` for the server in each Vercel environment and local development. Existing admin bearer tokens and pre-audience customer cookies require a new sign-in.
-- Verify the indexes in `orders` are built before enabling checkout, especially if automatic indexing is disabled. Both are unique. The `{ userId: 1, attemptId: 1 }` index is partial on `{ attemptId: { $exists: true } }`. The `{ userId: 1, status: 1 }` index is partial on `{ status: "pending", attemptId: { $exists: true } }`. Existing orders without an attempt ID are excluded from these indexes, but any existing pending order still blocks a new attempt for that customer until resolved.
-- The site and API use the same origin. Keep Stripe `CLIENT_URL` set to the storefront origin. Public vet writes reuse the Phase 1 counter collection and allow 10 submissions, 30 confirmations, and 10 reports per IP per 15 minutes.
-- The new cart stores guest quantities separately from each account. Explicit login or signup transfers the current guest cart once. The old shared cart cannot be attributed safely to an account, so it is left untouched. Orders created before attempt tracking still display their confirmation without modifying the new cart.
+The automated suite uses an isolated MongoDB replica set and mocked Stripe API calls. It covers customer and administrator authentication, listing visibility and moderation, checkout and webhook verification, inventory updates, and cart behavior.
 
-For deployment verification, dependency findings, and the implemented algorithms, see the [capstone handoff](docs/capstone-handoff.md).
+## Repository Structure
+
+| Path | Contents |
+| --- | --- |
+| `client/` | Public website, Pet Essentials storefront, and administrator dashboard |
+| `server/` | Express routes, authentication, database models, and payment services |
+| `test/` | Automated API, checkout, and browser logic tests |
+| `docs/` | Deployment, database isolation, and capstone documentation |
+
+## Project Information
+
+**Author:** JYO  
+**Course:** CISC 4900, Brooklyn College  
+**Term:** Fall 2026
+
+AI-assisted coding tools, including GitHub Copilot, were used during development. Suggestions were reviewed and tested before incorporation.
+
+Third-party license information is available in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
