@@ -137,3 +137,21 @@ These are estimates for the app's operations. Database query plans, remote servi
 | `server/middleware/authRateLimit.js` and `server/models/AuthRateLimit.js` | Fixed time-window counters keyed by HMAC of route scope, client IP, and window. A MongoDB atomic increment and an expiry index support shared limits. | O(L) to hash L bytes and one indexed counter write per request in the usual path, approximately O(log W) for W counter entries. |
 | `server/routes/auth.js`, `server/auth.js`, `server/admin.js`, and `server/routes/stripe.js` | bcrypt password hashing/comparison, HS256 JWTs with distinct audiences, linear cookie-header parsing, and Stripe SDK verification over the raw webhook payload. | bcrypt work grows approximately as O(2^c) for cost c. HMAC signing, signature verification, and header scanning are linear in the token, payload, or header length respectively. |
 | `server/seedProducts.js` | A Set detects repeated normalized product names before indexed catalog upserts. Existing stocked records are preserved. | Expected O(N) normalization and Set work for N bounded-size records, plus indexed upsert and stock initialization operations per product. |
+
+## One-time development database isolation
+
+The bootstrap copies from `test` to `pawaid_dev` on Cluster0. Before applying it, use Atlas **Database & Network Access → Database Users → Add New Database User** to create two separate, Cluster0-scoped accounts. Use **Specific Privileges** for read/write access to `pawaid_dev` only. For the temporary source user, grant read access to `test.vets` and `test.products` only. Save their URIs with explicit database paths under `PAWAID_DEV_MONGO_URI` and `PAWAID_SOURCE_MONGO_URI` in the ignored local `.env`. Keep the original `MONGO_URI` until verification passes.
+
+Run these commands from the project root:
+
+```sh
+node server/isolateDevDatabase.js --dry-run
+node server/isolateDevDatabase.js --apply
+node server/isolateDevDatabase.js --verify
+node server/isolateDevDatabase.js --switch-local
+node server/isolateDevDatabase.js --verify-app
+```
+
+The dry run works with the existing local source configuration when no temporary credentials exist. The apply command requires both scoped users, checks that the connections identify the same cluster, and refuses a populated development target. It copies only approved, non-deleted listings and catalog products, preserves their IDs and physical stock, and initializes all product reservations and vet confirmation counts to zero. A single transaction copies the two collections. It then initializes the current Mongoose indexes on the development database and verifies all counts, including empty user, order, report, and auth counter collections. If index initialization fails after the copy commits, use `--init-indexes` and `--verify` before switching local settings.
+
+Keep the application stopped during bootstrap. After verifying the local app, remove `PAWAID_SOURCE_MONGO_URI` from local settings and remove or allow expiry of the temporary Atlas source user. Use the development URI for Vercel **Preview only**. Leave Production’s value and deployments in place.
