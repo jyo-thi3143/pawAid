@@ -251,9 +251,31 @@ describe("User authentication API", () => {
 
     const logout = await agent.post("/api/auth/logout");
     expect(logout.status).toBe(200);
-    expect(logout.headers["set-cookie"].join(";")).toContain("pawaidUserSession=");
+    expect(logout.headers["set-cookie"]).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^pawaidUserSession=; Path=\/;/),
+      expect.stringMatching(/^pawaidUserSession=; Path=\/api\/auth;/)
+    ]));
     expect((await agent.get("/api/auth/me")).status).toBe(401);
     expect((await agent.get("/api/vets")).status).toBe(200);
+  });
+
+  test("replaces the root session and expires the legacy authentication path on sign-in", async () => {
+    await signup();
+    const login = await request(app).post("/api/auth/login").send({
+      identifier: "test-user", password: TEST_USER_PASSWORD
+    });
+    expect(login.status).toBe(200);
+    expect(login.headers["set-cookie"]).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^pawaidUserSession=[^;]+; .*Path=\/;/),
+      expect.stringMatching(/^pawaidUserSession=; Path=\/api\/auth;/)
+    ]));
+
+    const invalid = await request(app).get("/api/auth/me").set("Cookie", "pawaidUserSession=invalid");
+    expect(invalid.status).toBe(401);
+    expect(invalid.headers["set-cookie"]).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^pawaidUserSession=; Path=\/;/),
+      expect.stringMatching(/^pawaidUserSession=; Path=\/api\/auth;/)
+    ]));
   });
 
   test("does not allow signup to assign an admin role", async () => {
@@ -533,10 +555,10 @@ describe("Admin authentication and listing workflow", () => {
   test("rejects unauthenticated and normal-user access to protected endpoints", async () => {
     const unauthenticated = await request(app).get("/api/vets/pending");
     const user = await signup();
-    const userToken = user.headers["set-cookie"][0].split(";")[0].split("=")[1];
+    const userCookie = user.headers["set-cookie"].find(cookie => /; Path=\/;/.test(cookie)).split(";")[0];
     const userAccess = await request(app)
       .get("/api/vets/pending")
-      .set("Cookie", `pawaidUserSession=${userToken}`);
+      .set("Cookie", userCookie);
 
     expect(unauthenticated.status).toBe(401);
     expect(userAccess.status).toBe(401);
@@ -900,13 +922,20 @@ describe("Stripe test checkout and fulfillment", () => {
     expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
   });
 
-  test("cancelling expires the Stripe session and releases stock", async () => {
+  test("only confirmed same-origin cancellation expires the session and releases stock", async () => {
     const { body } = await checkout();
     const order = await Order.findById(body.orderId);
+    const endpoint = `/api/stripe/orders/${order.id}/cancel`;
+    expect((await customer.post(endpoint).set(ADMIN_ORIGIN)).status).toBe(400);
+    expect((await customer.post(endpoint).set({ ...ADMIN_ORIGIN, Origin: "https://untrusted.example" })
+      .send({ confirmed: true })).status).toBe(403);
+    expect(stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
+
     const unpaid = { payment_status: "unpaid", payment_intent: null };
     stripe.checkout.sessions.retrieve.mockResolvedValueOnce(sessionFor(order, { ...unpaid, status: "open" }));
     stripe.checkout.sessions.expire.mockResolvedValueOnce(sessionFor(order, { ...unpaid, status: "expired" }));
-    expect((await customer.post(`/api/stripe/orders/${order.id}/cancel`)).status).toBe(204);
+    expect((await customer.post(endpoint).set(ADMIN_ORIGIN).send({ confirmed: true })).status).toBe(204);
     expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith(order.stripeSessionId);
     expect((await Order.findById(order.id)).status).toBe("cancelled");
     expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });

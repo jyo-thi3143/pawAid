@@ -11,7 +11,7 @@ const unrelatedId = "b".repeat(24);
 const orderId = "c".repeat(24);
 const client = file => fs.readFileSync(path.join(__dirname, "../client", file), "utf8");
 
-function loadReturnPage(store, payment, statuses, recoveredStatus) {
+function loadReturnPage(store, payment, statuses, recoveredStatus, search) {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -19,7 +19,9 @@ function loadReturnPage(store, payment, statuses, recoveredStatus) {
       setAttribute() {},
       removeAttribute() {},
       getAttribute() {},
-      addEventListener() {},
+      listeners: {},
+      addEventListener(type, listener) { this.listeners[type] = listener; },
+      replaceChildren(child) { this.innerHTML = ""; this.textContent = child.textContent; },
       querySelectorAll: () => [],
       classList: { contains: () => true, toggle() {} },
       showModal() { this.open = true; }
@@ -28,6 +30,7 @@ function loadReturnPage(store, payment, statuses, recoveredStatus) {
   };
   const queue = [...statuses];
   const fetch = jest.fn(async (url, options) => {
+    if (search && url.startsWith("http://localhost:5001/api/vets")) return search(url);
     if (url === "/api/auth/me") {
       return { ok: true, json: async () => ({ id: userId, username: "test-user", role: "user" }) };
     }
@@ -46,7 +49,7 @@ function loadReturnPage(store, payment, statuses, recoveredStatus) {
     window: { location: { origin: "http://localhost:5001" }, addEventListener() {} },
     location: { search: `?payment=${payment}&order_id=${orderId}` },
     document: {
-      getElementById: element, addEventListener() {},
+      getElementById: element, addEventListener() {}, createElement: () => ({}),
       querySelectorAll: selector => selector === ".nav-links a" ? [element("home-nav")] : []
     },
     navigator: {},
@@ -106,7 +109,7 @@ test.each([
   const resultingCart = JSON.parse(store.get(storeKey))[userId];
   expect(resultingCart.batches).toEqual(originalCart.batches);
   expect(resultingCart.attempts).toEqual(status === "pending" ? originalCart.attempts : {});
-  expect(page.fetch.mock.calls.some(([url]) => url.endsWith("/cancel"))).toBe(payment === "cancelled");
+  expect(page.fetch.mock.calls.some(([url]) => url.endsWith("/cancel"))).toBe(false);
   if (status === "pending") {
     expect(page.fetch.mock.calls.filter(([url]) => url === `/api/stripe/orders/${orderId}`)).toHaveLength(8);
     expect(page.element("retry-order-status").hidden).toBe(false);
@@ -149,4 +152,65 @@ test("keeps accounts isolated, merges guest units once, and preserves removed an
   expect(carts.guest).toBeUndefined();
   expect(carts[userId].batches[purchasedId][0].quantity).toBe(1);
   expect(carts["second-account"].batches[purchasedId][0].quantity).toBe(4);
+});
+
+
+test("a cancellation return waits for an explicit click and keeps purchased items in the cart", async () => {
+  const store = new Map([[storeKey, JSON.stringify({ [userId]: originalCart })]]);
+  const page = loadReturnPage(store, "cancelled", ["pending", "cancelled"]);
+  await page.done;
+  const cancel = page.element("confirm-checkout-cancellation");
+  expect(cancel.hidden).toBe(false);
+  expect(page.fetch.mock.calls.some(([url]) => url.endsWith("/cancel"))).toBe(false);
+
+  await cancel.listeners.click();
+  expect(page.fetch).toHaveBeenCalledWith(`/api/stripe/orders/${orderId}/cancel`, {
+    method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirmed: true })
+  });
+  expect(page.element("order-status").textContent).toBe("Payment cancelled.");
+  expect(JSON.parse(store.get(storeKey))[userId].batches).toEqual(originalCart.batches);
+});
+
+test("late vet search results and failures cannot overwrite a newer result", async () => {
+  let finishOlderBody;
+  let rejectOlderSearch;
+  let olderBodyStarted;
+  const bodyStarted = new Promise(resolve => { olderBodyStarted = resolve; });
+  const page = loadReturnPage(new Map(), "", [], undefined, url => {
+    const zip = new URL(url).searchParams.get("zip");
+    if (zip === "10001") return { ok: true, json: () => new Promise(resolve => {
+      finishOlderBody = resolve;
+      olderBodyStarted();
+    }) };
+    if (zip === "10002") return new Promise((resolve, reject) => { rejectOlderSearch = reject; });
+    if (zip === "abc") return { ok: false, status: 400 };
+    return { ok: true, json: async () => zip ? [{ name: "Newest clinic" }] : [] };
+  });
+  const fetchVets = zip => vm.runInContext(`fetchVets(${JSON.stringify(zip)})`, page.context);
+
+  const staleBody = fetchVets("10001");
+  await bodyStarted;
+  const staleFailure = fetchVets("10002");
+  await fetchVets("10003");
+  finishOlderBody([{ name: "Outdated clinic" }]);
+  rejectOlderSearch(new Error("A previous request failed."));
+  await Promise.all([staleBody, staleFailure]);
+  expect(page.element("vet-container").innerHTML).toContain("Newest clinic");
+  expect(page.element("vet-container").innerHTML).not.toContain("Outdated clinic");
+  await fetchVets("abc");
+  expect(page.element("vet-container").textContent).toMatch(/Check the ZIP code/);
+});
+
+test("clearing vet filters ignores a location callback that was already requested", async () => {
+  const page = loadReturnPage(new Map(), "", []);
+  await page.done;
+  let locationFound;
+  page.context.navigator.geolocation = { getCurrentPosition(onSuccess) { locationFound = onSuccess; } };
+  page.element("nearby-search-btn").listeners.click();
+  page.element("clear-btn").listeners.click();
+  locationFound({ coords: { latitude: 40, longitude: -73 } });
+  expect(page.fetch.mock.calls.some(([url]) => url.includes("lat="))).toBe(false);
+  expect(page.element("nearby-search-status").hidden).toBe(true);
+  expect(page.element("nearby-search-btn").disabled).toBe(false);
 });

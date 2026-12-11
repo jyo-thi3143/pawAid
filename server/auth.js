@@ -1,15 +1,17 @@
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("./models/User");
+const { isVercel } = require("./middleware/requestOrigin");
 
 const USER_COOKIE_NAME = "pawaidUserSession";
+const LEGACY_USER_COOKIE_PATH = "/api/auth";
 const USER_AUDIENCE = "pawaid-user";
 const USER_SESSION_SECONDS = 2 * 60 * 60;
 
 function userCookieOptions() {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isVercel() || process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: USER_SESSION_SECONDS * 1000
@@ -19,6 +21,7 @@ function userCookieOptions() {
 function clearUserCookie(res) {
   const { maxAge, ...options } = userCookieOptions();
   res.clearCookie(USER_COOKIE_NAME, options);
+  res.clearCookie(USER_COOKIE_NAME, { ...options, path: LEGACY_USER_COOKIE_PATH });
 }
 
 function readCookie(req, cookieName) {
@@ -51,7 +54,9 @@ function createUserToken(user) {
 
 function setUserCookie(res, user) {
   const token = createUserToken(user);
-  res.cookie(USER_COOKIE_NAME, token, userCookieOptions());
+  const { maxAge, ...options } = userCookieOptions();
+  res.clearCookie(USER_COOKIE_NAME, { ...options, path: LEGACY_USER_COOKIE_PATH });
+  res.cookie(USER_COOKIE_NAME, token, { ...options, maxAge });
 }
 
 function safeUser(user) {

@@ -11,9 +11,8 @@ A web app that helps low-income pet owners find affordable or free vet services.
 - Submit new veterinary listings
 - Admin review and approval
 - Edit and delete listings through the admin portal
-- Duplicate listing prevention
-- Community confirmation of listing information
-- Report outdated or incorrect information
+- Duplicate listing checks
+- API support for community confirmations and reports
 
 ## Technologies
 
@@ -122,3 +121,5 @@ When adding stock, increase the physical count. When correcting it downward, kee
 - Verify the indexes in `orders` are built before enabling checkout, especially if automatic indexing is disabled. Both are unique. The `{ userId: 1, attemptId: 1 }` index is partial on `{ attemptId: { $exists: true } }`. The `{ userId: 1, status: 1 }` index is partial on `{ status: "pending", attemptId: { $exists: true } }`. Existing orders without an attempt ID are excluded from these indexes, but any existing pending order still blocks a new attempt for that customer until resolved.
 - The site and API use the same origin. Keep Stripe `CLIENT_URL` set to the storefront origin. Public vet writes reuse the Phase 1 counter collection and allow 10 submissions, 30 confirmations, and 10 reports per IP per 15 minutes.
 - The new cart stores guest quantities separately from each account. Explicit login or signup transfers the current guest cart once. The old shared cart cannot be attributed safely to an account, so it is left untouched. Orders created before attempt tracking still display their confirmation without modifying the new cart.
+
+For deployment verification, dependency findings, and the implemented algorithms, see the [capstone handoff](docs/capstone-handoff.md).

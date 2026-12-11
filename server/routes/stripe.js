@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Stripe = require("stripe");
 const { requireUser } = require("../auth");
 const Order = require("../models/Order");
+const { isSameOrigin } = require("../middleware/requestOrigin");
 const { logServerFailure } = require("../utils/serverDiagnostics");
 const Product = require("../models/Product");
 const { stripeClient, matchesOrder, settleOrder, reconcilePayment } = require("../services/stripeOrders");
@@ -334,13 +335,20 @@ router.post("/orders/:orderId/reconcile", requireUser, findOwnedOrder, async (re
 });
 
 router.post("/orders/:orderId/cancel", requireUser, findOwnedOrder, async (req, res) => {
+  if (!isSameOrigin(req, req.get("origin"))) {
+    return res.status(403).json({ error: "Request origin could not be verified." });
+  }
+  if (!req.is("application/json") || req.body?.confirmed !== true) {
+    return res.status(400).json({ error: "Confirm checkout cancellation before continuing." });
+  }
+
   const order = req.order;
   if (order.status !== "pending" || !order.stripeSessionId) return res.sendStatus(204);
 
   try {
     const stripe = stripeClient();
     let checkout = await stripe.checkout.sessions.retrieve(order.stripeSessionId);
-    if (matchesOrder(checkout, order) && checkout.status === "open") {
+    if (matchesOrder(checkout, order) && checkout.status === "open" && checkout.payment_status === "unpaid") {
       checkout = await stripe.checkout.sessions.expire(checkout.id);
     }
     if (matchesOrder(checkout, order) && checkout.status === "expired" && checkout.payment_status === "unpaid") {

@@ -192,7 +192,7 @@ router.put("/:id/approve", requireAdmin, async (req, res) => {
     const updatedVet = await Vet.findByIdAndUpdate(
       req.params.id,
       { isApproved: true },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
 
     if (!updatedVet) {
@@ -427,7 +427,7 @@ router.put("/:id/restore", requireAdmin, async (req, res) => {
     const restoredVet = await Vet.findByIdAndUpdate(
       req.params.id,
       { isDeleted: false },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!restoredVet) {
@@ -454,7 +454,7 @@ router.delete("/:id",requireAdmin, async (req, res) => {
     const deletedVet = await Vet.findByIdAndUpdate(
       req.params.id,
       {isDeleted: true},
-      {new: true}
+      { returnDocument: "after" }
     );
 
     if (!deletedVet) {
