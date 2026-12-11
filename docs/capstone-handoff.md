@@ -16,7 +16,7 @@ Use a disposable MongoDB replica set or a separate Atlas development database. T
    git ls-files -- .env
    ```
 
-   The last command should print nothing. The audited lockfile currently reports advisories. See the dependency review below.
+   The last command should print nothing. The audited lockfile has no reported production advisories. See the dependency review below for the remaining development findings.
 
 2. In the local ignored `.env`, set `MONGO_URI` to the development database, `CLIENT_URL=http://localhost:5001`, `JWT_SECRET` and a distinct `ADMIN_JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` (a bcrypt hash), and the sandbox `STRIPE_SECRET_KEY`. Keep all credentials server-side and use independent secrets for each environment.
 3. Sign in to the same Stripe sandbox as the key. Start the listener and use the signing secret it prints as the local `STRIPE_WEBHOOK_SECRET`.
@@ -40,7 +40,7 @@ Use a disposable MongoDB replica set or a separate Atlas development database. T
 
 ## Vercel checklist after approval
 
-1. Review the production dependency fixes below, rerun both audits and the full suite after any lockfile changes, and verify the same Node major in the build and function. Node 24.x is the local verification baseline and a Vercel project setting. The repository currently does not pin it.
+1. Use the remediated lockfile, rerun both audits and the full suite after any lockfile changes, and verify the same Node major in the build and function. Node 24.x is the local verification baseline and a Vercel project setting. The repository currently does not pin it.
 2. In Vercel Preview, set `MONGO_URI`, `JWT_SECRET`, `ADMIN_JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `CLIENT_URL`. Use the exact HTTPS storefront origin for `CLIENT_URL` and a replica set or sharded database reachable by Vercel. The admin secret must differ from the customer secret. Keep Stripe in sandbox mode. Existing bearer tokens and cookies issued before JWT audiences require a fresh sign-in.
 3. In the target database, inspect the existing indexes in Atlas or with these read-only commands. If automatic indexing is disabled, have the database operator provision any missing required indexes after verifying the target and checking for conflicting data.
 
@@ -68,14 +68,60 @@ A safe future rollout is to agree on a canonical identity for fixed locations an
 
 ## Dependency review
 
-`npm audit` reported 24 affected package entries: 3 critical, 2 high, and 19 moderate. `npm audit --omit=dev` reported 4 entries: 3 critical and 1 high. These are package entries, including dependency chains, rather than 24 independent security defects. No packages were upgraded.
+The audits below count affected package entries, including packages that inherit findings through dependency chains.
 
-| Scope | Findings | Recommended compatible path |
+| Audit | Before | After |
 |---|---|---|
-| Production | Critical entries for `mongoose`, `mongodb`, and `proxy-addr`; high for `body-parser`. | Test Mongoose `9.13.4` within the existing 9.x range and verify the new lock resolves MongoDB driver `7.9.0` or later in the supported range. Test Express `5.3.0` and verify `body-parser >=2.4.0` and `proxy-addr >=2.0.8` actually resolve before re-auditing. |
-| Development only | One high `brace-expansion` entry and 19 moderate entries in the Jest, glob/minimatch, coverage, and nodemon chains. | Test a scoped same-major resolution for `brace-expansion >=5.0.12`. Prefer supported parent-package updates for glob/minimatch. npm proposes Jest `30.4.2` and nodemon `3.1.11` outside the declared ranges, so review and test those downgrade candidates separately if patched parent resolutions are unavailable. Avoid forcing a transitive major version. |
+| `npm audit` | 24 (3 critical, 2 high, 19 moderate) | 19 (all moderate) |
+| `npm audit --omit=dev` | 4 (3 critical, 1 high) | 0 |
 
-References: [MongoDB driver advisory](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c), [Mongoose advisory](https://github.com/advisories/GHSA-pcrw-h46h-c93h), [proxy-addr advisory](https://github.com/advisories/GHSA-jqcg-44mw-7w3h), [body-parser advisory](https://github.com/advisories/GHSA-27r3-jxmh-p828).
+Express remains at 5.2.1. Its existing `body-parser ^2.2.1` and `proxy-addr ^2.0.7` ranges accept the patched versions, so Express 5.3.0 was unnecessary. Mongoose 9.13.0 is the first release in the existing major with the required `mongodb ~7.9` range; the 9.12 line resolves MongoDB 7.8 and would retain the OIDC advisory. The MongoDB test harness still uses its separate 7.10.0 driver. The lockfile uses the minimum patched `brace-expansion` release without adding a direct dependency or persistent override.
+
+| Package | Chain | Installed version before → after | PawAid applicability |
+|---|---|---|---|
+| `mongoose` | Production direct | 9.3.3 → 9.13.0 | Mongoose's filter, projection, and update casting are relevant to database reads and writes. PawAid uses field allowlists and builds its own query operators; it does not accept arbitrary filters or projections. The patched package removes the vulnerable behavior at the dependency level. |
+| `mongodb` | Production through Mongoose | 7.1.1 → 7.9.1 | SRV validation is relevant to Atlas SRV connections. The timeout advisory concerns reply handling inside the driver. PawAid does not configure the OIDC callback path in application code. |
+| `body-parser` | Production through Express | 2.2.2 → 2.4.0 | Express uses this package for public JSON bodies and raw Stripe webhook bodies. The compressed-input finding affects parser availability; the invalid-limit advisory requires an invalid limit configuration. |
+| `proxy-addr` | Production through Express | 2.0.7 → 2.0.8 | The advisory concerns applications that configure trusted proxy subnets. PawAid does not enable Express trust proxy and uses Vercel's client-IP header or the socket for rate limiting. |
+| `brace-expansion` | Development through minimatch | 5.0.5 → 5.0.12 | Brace expansion is used in tooling rather than by the public API. This patch addresses the audit's high-severity glob expansion findings within the parent's existing range. |
+| `glob` | Development through Jest and test-exclude | 13.0.7 and 10.5.0 | Remaining issues affect filesystem traversal and ignore-pattern handling in tooling. |
+| `minimatch` | Development through glob, test-exclude, and nodemon | 10.2.5 and 9.0.9 | Remaining issues affect glob matching and are not in the production install graph. |
+
+The 19 remaining moderate package entries originate with the glob and minimatch advisories. Patched releases are outside the current parent ranges. A temporary audit of npm's suggested Jest 30.4.2 and nodemon 3.1.11 downgrades still reported 18 moderate entries and would roll both direct dependencies below their declared minimums. Keep the current toolchain until parent packages adopt compatible fixes. Keep development dependencies out of the deployed runtime.
+
+The following affected ranges are the npm advisory ranges reported for this dependency tree. A package may have multiple advisories.
+
+| Package | Advisory and affected range |
+|---|---|
+| `mongoose` | [GHSA-664h-wqgq-64gw](https://github.com/advisories/GHSA-664h-wqgq-64gw) · `>=9.0.0 <9.7.2` |
+| `mongoose` | [GHSA-gg4r-jv3p-qx3c](https://github.com/advisories/GHSA-gg4r-jv3p-qx3c) · `>=9.0.0 <9.11.4` |
+| `mongoose` | [GHSA-pcrw-h46h-c93h](https://github.com/advisories/GHSA-pcrw-h46h-c93h) · `>=9.0.0 <9.9.2` |
+| `mongoose` | [GHSA-wr5m-5jph-8m96](https://github.com/advisories/GHSA-wr5m-5jph-8m96) · `>=9.0.0 <9.11.4` |
+| `mongoose` | [GHSA-8332-j7wj-wjw4](https://github.com/advisories/GHSA-8332-j7wj-wjw4) · `>=9.0.0 <9.11.4` |
+| `mongoose` | [GHSA-6972-9mcm-vhwj](https://github.com/advisories/GHSA-6972-9mcm-vhwj) · `>=9.0.0 <9.11.4` |
+| `mongoose` | [GHSA-25v4-hrwm-qj9f](https://github.com/advisories/GHSA-25v4-hrwm-qj9f) · `>=9.0.0 <9.12.2` |
+| `mongoose` | [GHSA-xfcm-rmv3-crmq](https://github.com/advisories/GHSA-xfcm-rmv3-crmq) · `>=9.0.0 <9.12.2` |
+| `mongoose` | [GHSA-5554-xpxf-j3jr](https://github.com/advisories/GHSA-5554-xpxf-j3jr) · `>=9.0.0-rc0 <9.12.2` |
+| `mongodb` | [GHSA-qmhq-mh7j-xr7c](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c) · `>=3.3.3 <7.8.0` |
+| `mongodb` | [GHSA-77w5-j825-v4qm](https://github.com/advisories/GHSA-77w5-j825-v4qm) · `>=7.0.0 <7.8.0` |
+| `mongodb` | [GHSA-c5cf-gf4q-92vj](https://github.com/advisories/GHSA-c5cf-gf4q-92vj) · `>=6.7.0 <7.9.0` |
+| `body-parser` | [GHSA-v422-hmwv-36x6](https://github.com/advisories/GHSA-v422-hmwv-36x6) · `>=2.0.0 <2.3.0` |
+| `body-parser` | [GHSA-27r3-jxmh-p828](https://github.com/advisories/GHSA-27r3-jxmh-p828) · `>=2.0.0 <2.4.0` |
+| `proxy-addr` | [GHSA-jqcg-44mw-7w3h](https://github.com/advisories/GHSA-jqcg-44mw-7w3h) · `>=1.1.0 <2.0.8` |
+| `brace-expansion` | [GHSA-jxxr-4gwj-5jf2](https://github.com/advisories/GHSA-jxxr-4gwj-5jf2) · `>=5.0.0 <5.0.6` |
+| `brace-expansion` | [GHSA-3jxr-9vmj-r5cp](https://github.com/advisories/GHSA-3jxr-9vmj-r5cp) · `>=3.0.0 <5.0.7` |
+| `brace-expansion` | [GHSA-mh99-v99m-4gvg](https://github.com/advisories/GHSA-mh99-v99m-4gvg) · `>=4.0.0 <5.0.8` |
+| `brace-expansion` | [GHSA-rgw5-rvv9-x895](https://github.com/advisories/GHSA-rgw5-rvv9-x895) · `>=4.0.0 <5.0.9` |
+| `brace-expansion` | [GHSA-q2hr-2g5m-vwhr](https://github.com/advisories/GHSA-q2hr-2g5m-vwhr) · `>=4.0.0 <5.0.12` |
+| `brace-expansion` | [GHSA-qhr7-859c-m2p7](https://github.com/advisories/GHSA-qhr7-859c-m2p7) · `>=4.0.0 <5.0.11` |
+| `brace-expansion` | [GHSA-6j4f-fj2g-mc7p](https://github.com/advisories/GHSA-6j4f-fj2g-mc7p) · `>=4.0.0 <5.0.10` |
+| `glob` | [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) · `>=9.0.0 <13.0.7` |
+| `glob` | [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) · `>=13.0.5 <=14.0.5` |
+| `glob` | [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) · `<=14.0.5` |
+| `minimatch` | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) · `>=7.0.0 <11.0.1` |
+| `minimatch` | [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) · `>=7.4.0 <=11.0.7` |
+
+Node 24.x remains the verification and deployment baseline. Mongoose and the production MongoDB driver still require Node 20.19 or later. No new environment variables, migrations, or index changes are needed for these dependency updates. The API tests supply Node’s OS adapter explicitly for the driver handshake in Jest. Regular Node startup uses the default adapter. [MongoDB driver Jest compatibility](https://jira.mongodb.org/browse/NODE-7832)
 
 ## Implemented algorithms and data structures
 

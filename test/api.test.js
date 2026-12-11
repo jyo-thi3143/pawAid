@@ -12,6 +12,7 @@ Stripe.mockImplementation(() => stripe);
 const WEBHOOK_SECRET = "whsec_pawaid_automated_test";
 
 const { randomUUID } = require("node:crypto");
+const os = require("node:os");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
@@ -50,7 +51,8 @@ beforeAll(async () => {
   testAdminPasswordHash = await bcrypt.hash(TEST_ADMIN_PASSWORD, 4);
   process.env.ADMIN_PASSWORD_HASH = testAdminPasswordHash;
 
-  await mongoose.connect(process.env.MONGO_URI);
+  // Supply Node's OS adapter explicitly for the driver handshake inside Jest (NODE-7832).
+  await mongoose.connect(process.env.MONGO_URI, { runtimeAdapters: { os } });
   app = require("../server/server");
   User = require("../server/models/User");
   Vet = require("../server/models/Vet");
