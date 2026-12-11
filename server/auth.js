@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const User = require("./models/User");
 
 const USER_COOKIE_NAME = "pawaidUserSession";
+const USER_AUDIENCE = "pawaid-user";
 const USER_SESSION_SECONDS = 2 * 60 * 60;
 
 function userCookieOptions() {
@@ -44,7 +45,7 @@ function createUserToken(user) {
   return jwt.sign(
     { id: String(user._id), role: "user" },
     process.env.JWT_SECRET,
-    { expiresIn: USER_SESSION_SECONDS }
+    { algorithm: "HS256", audience: USER_AUDIENCE, expiresIn: USER_SESSION_SECONDS }
   );
 }
 
@@ -69,7 +70,7 @@ async function requireUser(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"], audience: USER_AUDIENCE });
     if (decoded.role !== "user" || !mongoose.isValidObjectId(decoded.id)) {
       clearUserCookie(res);
       return res.status(401).json({ message: "Your session is invalid. Please log in again." });
@@ -96,6 +97,7 @@ module.exports = {
   USER_COOKIE_NAME,
   clearUserCookie,
   createUserToken,
+  readCookie,
   requireUser,
   safeUser,
   setUserCookie,

@@ -113,6 +113,9 @@ let productsLoading = false;
 let productsLoadingPromise = null;
 let productDialogOpener = null;
 let resumeOrderAfterSignIn = false;
+const authChangeStorageKey = "pawaid-auth-change";
+let checkoutStarting = false;
+let authRevision = 0;
 let productCartQuantities = readProductCart();
 updateCartIcon();
 
@@ -125,23 +128,31 @@ function updateCartIcon() {
 
 function readProductCart() {
   try {
-    return readCartState().quantities;
+    return cartQuantities(readCartState(currentUser?.id));
   } catch {
     return {};
   }
 }
 
 async function changeProductCart(update) {
+  const accountId = currentUser?.id;
   try {
-    productCartQuantities = await updateCartStorage(state => update(state.quantities));
+    const quantities = await updateCartStorage(accountId, cart => editCart(cart, update));
+    if (accountId !== currentUser?.id) return;
+    productCartQuantities = quantities;
   } catch {
-    // Keep the current page cart usable when browser storage is unavailable.
-    update(productCartQuantities);
+    productStatus.textContent = "Your cart could not be saved. Check browser storage and try again.";
   }
   renderProductCart();
 }
 
 window.addEventListener("storage", event => {
+  if (event.key === authChangeStorageKey) {
+    authRevision++;
+    setPublicUser(null);
+    loadCurrentUser();
+    return;
+  }
   if (event.key !== productCartStorageKey) return;
   productCartQuantities = readProductCart();
   renderProductCart();
@@ -182,8 +193,19 @@ function hasGuestChoiceBeenMade() {
   }
 }
 
+function signalAuthChange() {
+  try { localStorage.setItem(authChangeStorageKey, cartUUID()); } catch { /* Storage may be disabled. */ }
+}
+
 function setPublicUser(user) {
+  const changedAccount = currentUser?.id !== user?.id;
   currentUser = user;
+  productCartQuantities = readProductCart();
+  if (changedAccount && productCheckoutDialog.open) {
+    if (user) renderCheckoutOrderSummary();
+    else productCheckoutDialog.close();
+  }
+  renderProductCart();
   const isLoggedIn = Boolean(user && user.role === "user");
   publicAuthActions.hidden = isLoggedIn;
   publicUserProfile.hidden = !isLoggedIn;
@@ -220,10 +242,12 @@ function continueAsGuest() {
 }
 
 async function loadCurrentUser() {
+  const revision = authRevision;
   try {
     const response = await fetch("/api/auth/me", { credentials: "same-origin" });
     if (response.ok) {
       const user = await response.json();
+      if (revision !== authRevision) return;
       setPublicUser(user);
       setGuestChoiceMade();
       return;
@@ -232,8 +256,10 @@ async function loadCurrentUser() {
     // A failed session check leaves the public directory in guest mode.
   }
 
+  if (revision !== authRevision) return;
   setPublicUser(null);
-  if (!orderConfirmation.open && !hasGuestChoiceBeenMade()) openUserAuth("welcome");
+  const orderId = new URLSearchParams(location.search).get("order_id");
+  if (!/^[a-f\d]{24}$/i.test(orderId || "") && !hasGuestChoiceBeenMade()) openUserAuth("welcome");
 }
 
 async function submitUserAuthForm(form, endpoint, messageElement, body) {
@@ -255,7 +281,11 @@ async function submitUserAuthForm(form, endpoint, messageElement, body) {
       return false;
     }
 
+    // Only an explicit sign-in claims this browser's guest cart.
+    authRevision++;
+    await updateCartStorage(result.id, () => {}, true).catch(() => {});
     setPublicUser(result);
+    signalAuthChange();
     setGuestChoiceMade();
     form.reset();
     if (userAuthDialog.open) userAuthDialog.close();
@@ -345,8 +375,10 @@ document.getElementById("public-user-logout").addEventListener("click", async ev
     });
     if (!response.ok) throw new Error("Logout failed");
 
+    authRevision++;
     setGuestChoiceMade();
     setPublicUser(null);
+    signalAuthChange();
   } catch (error) {
     window.alert("Unable to log out right now. Please try again.");
   } finally {
@@ -355,7 +387,7 @@ document.getElementById("public-user-logout").addEventListener("click", async ev
 });
 
 setPublicUser(null);
-loadCurrentUser();
+const initialUserLoaded = loadCurrentUser();
 
 function displayCostTypes(vet) {
   const costTypes = Array.isArray(vet.costType) && vet.costType.length
@@ -528,8 +560,7 @@ function renderProductCart() {
   const activeProducts = new Map(products.map(product => [String(product._id), product]));
   const quantityTotal = Object.values(productCartQuantities).reduce((total, quantity) => total + quantity, 0);
   updateCartIcon();
-  proceedToCheckoutButton.disabled = quantityTotal === 0 ||
-    Object.entries(productCartQuantities).some(([id, quantity]) => !(activeProducts.get(id)?.stock >= quantity));
+  proceedToCheckoutButton.disabled = quantityTotal === 0;
   if (quantityTotal === 0) {
     productCartItems.innerHTML = '<p class="product-cart-empty">Your cart is empty.</p>';
     productCartSubtotal.textContent = "Subtotal: $0.00";
@@ -587,7 +618,7 @@ function renderCheckoutOrderSummary() {
 
   checkoutOrderSummary.innerHTML = rows.length ? rows.join("") : '<p class="product-cart-empty">Your cart is empty.</p>';
   checkoutSubtotal.textContent = `Subtotal: ${formatProductPrice(subtotalCents / 100)}`;
-  continueToPaymentButton.disabled = rows.length === 0;
+  continueToPaymentButton.disabled = checkoutStarting || rows.length === 0;
 }
 
 function renderCheckoutCustomerInfo() {
@@ -804,42 +835,48 @@ continueToPaymentButton.addEventListener("click", async () => {
     return;
   }
 
-  const items = Object.entries(productCartQuantities).map(
-    ([productId, quantity]) => ({
-      productId,
-      quantity
-    })
-  );
-
-  if (items.length === 0) {
-    return;
-  }
-
+  if (checkoutStarting) return;
+  checkoutStarting = true;
+  const accountId = currentUser.id;
   continueToPaymentButton.disabled = true;
   continueToPaymentButton.textContent = "Opening Stripe...";
 
   try {
+    const snapshot = await updateCartStorage(accountId, startCartCheckout);
+    if (!snapshot || accountId !== currentUser?.id) return;
     const response = await fetch("/api/stripe/create-checkout-session", {
       method: "POST",
       credentials: "same-origin",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ items })
+      body: JSON.stringify({ ...snapshot, accountId })
     });
 
     const data = await response.json();
 
-    if (!response.ok || !data.url) {
-      throw new Error(data.error || data.message || "Unable to start payment.");
+    if (accountId !== currentUser?.id) return;
+    if (data.newAttemptRequired) {
+      await updateCartStorage(accountId, cart => finishCartCheckout(cart, {
+        attemptId: snapshot.attemptId, status: "failed"
+      }));
     }
-
+    if (response.ok && data.status === "paid") {
+      window.location.href = `/?payment=success&order_id=${encodeURIComponent(data.orderId)}`;
+      return;
+    }
+    if (data.resumeUrl && window.confirm("An earlier checkout is open. Open it in Stripe to review or cancel it?")) {
+      window.location.href = data.resumeUrl;
+      return;
+    }
+    if (!response.ok || !data.url) throw new Error(data.error || data.message || "Unable to start payment.");
     window.location.href = data.url;
   } catch (error) {
-    console.error("Stripe checkout error:", error);
     alert(error.message || "Unable to start payment. Please try again.");
-    continueToPaymentButton.disabled = false;
+  } finally {
+    checkoutStarting = false;
     continueToPaymentButton.textContent = "Continue to Payment";
+    renderCheckoutOrderSummary();
   }
 });
 
@@ -1287,6 +1324,8 @@ async function confirmOrderReturn() {
   const payment = params.get("payment");
   if (!/^[a-f\d]{24}$/i.test(orderId || "") || !["success", "cancelled"].includes(payment)) return;
 
+  await initialUserLoaded;
+  const accountId = currentUser?.id;
   if (currentPageId !== "pet-essentials") navigateToPage("pet-essentials");
   if (!orderConfirmation.open) orderConfirmation.showModal();
   retryOrderStatus.hidden = true;
@@ -1325,8 +1364,13 @@ async function confirmOrderReturn() {
       if (order.status === "paid") {
         let cartUpdated = true;
         try {
-          productCartQuantities = await updateCartStorage(state => applyPaidOrder(state, order));
-          renderProductCart();
+          if (accountId && accountId === order.accountId && accountId === currentUser?.id) {
+            const quantities = await updateCartStorage(accountId, cart => finishCartCheckout(cart, order));
+            if (accountId === currentUser?.id) {
+              productCartQuantities = quantities;
+              renderProductCart();
+            }
+          }
         } catch {
           cartUpdated = false;
         }
@@ -1346,6 +1390,12 @@ async function confirmOrderReturn() {
 
       if (order.status === "cancelled" || order.status === "failed") {
         orderStatus.textContent = order.status === "cancelled" ? "Payment cancelled." : "Payment failed.";
+        if (accountId && accountId === order.accountId && accountId === currentUser?.id) {
+          await updateCartStorage(accountId, cart => finishCartCheckout(cart, order)).catch(() => {});
+        }
+        await productsLoadingPromise;
+        productsLoaded = false;
+        await loadProducts();
         return;
       }
       if (!orderConfirmation.open || attempt === 7) break;

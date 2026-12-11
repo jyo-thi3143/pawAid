@@ -5,7 +5,7 @@ const { logServerFailure } = require("../utils/serverDiagnostics");
 
 const windowMs = 15 * 60 * 1000;
 
-function authRateLimit(scope, limit) {
+function authRateLimit(scope, limit, unavailableMessage = "Authentication is temporarily unavailable.") {
   return async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -37,8 +37,8 @@ function authRateLimit(scope, limit) {
       }
       return next();
     } catch (error) {
-      logServerFailure("auth_rate_limit_failed", error, { scope });
-      return res.status(503).json({ message: "Authentication is temporarily unavailable." });
+      logServerFailure("request_rate_limit_failed", error, { scope });
+      return res.status(503).json({ message: unavailableMessage });
     }
   };
 }

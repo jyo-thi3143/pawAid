@@ -11,6 +11,7 @@ const stripe = new Stripe();
 Stripe.mockImplementation(() => stripe);
 const WEBHOOK_SECRET = "whsec_pawaid_automated_test";
 
+const { randomUUID } = require("node:crypto");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
@@ -22,6 +23,7 @@ jest.setTimeout(30000);
 
 const TEST_ADMIN_USERNAME = "pawaid-test-admin";
 const TEST_ADMIN_PASSWORD = "pawaid-test-admin-password";
+const ADMIN_ORIGIN = { Host: "localhost:5001", Origin: "http://localhost:5001", "X-PawAid-Admin": "1" };
 const TEST_JWT_SECRET = "pawaid-automated-test-secret";
 const TEST_USER_PASSWORD = "pawaid-test-user-password";
 
@@ -40,6 +42,7 @@ beforeAll(async () => {
   mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   process.env.MONGO_URI = mongoServer.getUri("pawaid_api_tests");
   process.env.JWT_SECRET = TEST_JWT_SECRET;
+  process.env.ADMIN_JWT_SECRET = "isolated-admin-test-signing-secret";
   process.env.STRIPE_SECRET_KEY = "sk_test_pawaid_automated_test";
   process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
   process.env.CLIENT_URL = "http://localhost:5001";
@@ -74,6 +77,7 @@ afterAll(async () => {
   if (mongoServer) await mongoServer.stop();
   delete process.env.MONGO_URI;
   delete process.env.JWT_SECRET;
+  delete process.env.ADMIN_JWT_SECRET;
   delete process.env.STRIPE_SECRET_KEY;
   delete process.env.STRIPE_WEBHOOK_SECRET;
   delete process.env.CLIENT_URL;
@@ -92,7 +96,7 @@ async function signup(agent = request(app), overrides = {}) {
 }
 
 function loginAsAdmin() {
-  return request(app).post("/api/admin/login")
+  return request(app).post("/api/admin/login").set(ADMIN_ORIGIN)
     .send({ username: TEST_ADMIN_USERNAME, password: TEST_ADMIN_PASSWORD });
 }
 
@@ -103,7 +107,7 @@ describe("Authentication rate limits", () => {
     ["/api/auth/signup", 5, 400]
   ])("%s enforces a shared limit across concurrent requests", async (route, limit, rejected) => {
     const responses = await Promise.all(Array.from({ length: limit + 2 }, () =>
-      request(app).post(route).send({})
+      request(app).post(route).set(ADMIN_ORIGIN).send({})
     ));
     expect(responses.filter(response => response.status === rejected)).toHaveLength(limit);
     const blocked = responses.filter(response => response.status === 429);
@@ -119,7 +123,7 @@ describe("Authentication rate limits", () => {
         { username: {}, password: TEST_ADMIN_PASSWORD },
         { username: TEST_ADMIN_USERNAME, password: "é".repeat(37) }
       ]) {
-        expect((await request(app).post("/api/admin/login").send(body)).status).toBe(401);
+        expect((await request(app).post("/api/admin/login").set(ADMIN_ORIGIN).send(body)).status).toBe(401);
       }
       expect((await loginAsAdmin()).status).toBe(200);
       expect(log).not.toHaveBeenCalled();
@@ -300,7 +304,7 @@ describe("Public vet API", () => {
       validVet({ isApproved: false }), validVet({ isApproved: false, isDeleted: true }),
       validVet({ isDeleted: true })
     ]);
-    const { body: { token } } = await loginAsAdmin();
+    const adminCookie = (await loginAsAdmin()).headers["set-cookie"][0].split(";")[0];
     const userToken = require("../server/auth").createUserToken(await User.create({
       username: "visitor", email: "visitor@example.test", passwordHash: "not-used"
     }));
@@ -312,8 +316,8 @@ describe("Public vet API", () => {
       expect((await request(app).post(`${listing}/report`).send({ reason: "closed" })).status).toBe(404);
       expect((await Vet.findById(vet.id)).confirmations).toBe(0);
       expect((await request(app).get(adminDetail)).status).toBe(401);
-      expect((await request(app).get(adminDetail).set("Authorization", `Bearer ${userToken}`)).status).toBe(403);
-      expect((await request(app).get(adminDetail).set("Authorization", `Bearer ${token}`)).status).toBe(200);
+      expect((await request(app).get(adminDetail).set("Cookie", `pawaidAdminSession=${userToken}`)).status).toBe(401);
+      expect((await request(app).get(adminDetail).set("Cookie", adminCookie)).status).toBe(200);
     }
     expect(await CommunityReport.countDocuments()).toBe(0);
     const active = await Vet.create(validVet());
@@ -355,6 +359,45 @@ describe("Public vet API", () => {
     expect(valid.body.report.details).toBe("The link needs review.");
     expect(invalidReason.status).toBe(400);
     expect(longDetails.status).toBe(400);
+  });
+});
+
+describe("Public API protections", () => {
+  test("limits submissions, confirmations and reports independently in MongoDB", async () => {
+    const vet = await Vet.create(validVet());
+    const target = `/api/vets/${vet.id}`;
+    for (const [method, endpoint, limit, status, body] of [
+      ["post", "/api/vets", 10, 400, []],
+      ["put", `${target}/confirm`, 30, 200, {}],
+      ["post", `${target}/report`, 10, 201, { reason: "closed" }]
+    ]) {
+      const responses = await Promise.all(Array.from({ length: limit + 1 }, () => request(app)[method](endpoint).send(body)));
+      expect(responses.filter(response => response.status === status)).toHaveLength(limit);
+      expect(responses.filter(response => response.status === 429)).toHaveLength(1);
+    }
+    expect((await Vet.findById(vet.id)).confirmations).toBe(30);
+    expect(await CommunityReport.countDocuments()).toBe(10);
+  });
+
+  test("returns JSON API 404s, blocks foreign origins, and hides database exception messages", async () => {
+    const missing = await request(app).get("/api/does-not-exist").set(ADMIN_ORIGIN);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ message: "API route not found." });
+    expect(missing.headers["access-control-allow-origin"]).toBe(ADMIN_ORIGIN.Origin);
+    const foreign = await request(app).get("/api").set({ ...ADMIN_ORIGIN, Origin: "https://untrusted.example" });
+    expect(foreign.headers["access-control-allow-origin"]).toBeUndefined();
+    expect((await request(app).post("/api/vets/not-an-id/report").send({ reason: "closed" })).status).toBe(400);
+    expect((await request(app).post("/api/vets").send({ ...validVet(), isFree: "true" })).status).toBe(400);
+    const query = jest.spyOn(Vet, "findOne").mockRejectedValueOnce(new Error("private database error"));
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await request(app).get(`/api/vets/${new mongoose.Types.ObjectId()}`);
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ message: "Unable to complete the request." });
+    } finally {
+      query.mockRestore();
+      log.mockRestore();
+    }
   });
 });
 
@@ -493,29 +536,76 @@ describe("Admin authentication and listing workflow", () => {
     const userToken = user.headers["set-cookie"][0].split(";")[0].split("=")[1];
     const userAccess = await request(app)
       .get("/api/vets/pending")
-      .set("Authorization", `Bearer ${userToken}`);
+      .set("Cookie", `pawaidUserSession=${userToken}`);
 
     expect(unauthenticated.status).toBe(401);
-    expect(userAccess.status).toBe(403);
+    expect(userAccess.status).toBe(401);
   });
 
   test("preserves admin login and allows an authenticated admin to read protected listings", async () => {
     await Vet.create(validVet({ isApproved: false }));
     const login = await loginAsAdmin();
     expect(login.status).toBe(200);
-    expect(login.body).toHaveProperty("token");
+    expect(login.body).toEqual({ username: TEST_ADMIN_USERNAME });
+    expect(login.headers["set-cookie"][0]).toMatch(/HttpOnly.*SameSite=Strict/);
 
     const pending = await request(app)
       .get("/api/vets/pending")
-      .set("Authorization", `Bearer ${login.body.token}`);
+      .set("Cookie", login.headers["set-cookie"][0].split(";")[0]);
     expect(pending.status).toBe(200);
     expect(pending.body).toHaveLength(1);
+  });
+
+  test("rejects cross-origin admin mutations and old bearer tokens, and clears the logout cookie", async () => {
+    const vet = await Vet.create(validVet({ isApproved: false }));
+    const login = await loginAsAdmin();
+    const cookie = login.headers["set-cookie"][0].split(";")[0];
+    const jwt = require("jsonwebtoken");
+    const wrongAudience = jwt.sign({ role: "admin" }, process.env.ADMIN_JWT_SECRET, {
+      algorithm: "HS256", audience: "pawaid-user"
+    });
+    const wrongAlgorithm = jwt.sign({ role: "admin" }, process.env.ADMIN_JWT_SECRET, {
+      algorithm: "HS384", audience: "pawaid-admin"
+    });
+    for (const token of [wrongAudience, wrongAlgorithm]) {
+      expect((await request(app).get("/api/admin/me")
+        .set("Cookie", `pawaidAdminSession=${token}`)).status).toBe(401);
+    }
+    expect((await request(app).get("/api/admin/me").set("Authorization", `Bearer ${cookie.split("=")[1]}`)).status).toBe(401);
+    expect((await request(app).get("/api/admin/me").set("Cookie", cookie)).status).toBe(200);
+    const approve = `/api/vets/${vet.id}/approve`;
+    expect((await request(app).put(approve).set("Cookie", cookie)).status).toBe(403);
+    expect((await request(app).put(approve).set({ ...ADMIN_ORIGIN, Origin: "https://untrusted.example", Cookie: cookie })).status).toBe(403);
+    expect((await Vet.findById(vet.id)).isApproved).toBe(false);
+    expect((await request(app).post("/api/admin/logout").set(ADMIN_ORIGIN)).headers["set-cookie"][0])
+      .toMatch(/^pawaidAdminSession=;/);
+  });
+
+  test("sets a Secure admin cookie and accepts only the exact Preview origin on Vercel", async () => {
+    const previous = process.env.VERCEL;
+    process.env.VERCEL = "1";
+    try {
+      const headers = {
+        Host: "pawaid-preview.vercel.app",
+        Origin: "https://pawaid-preview.vercel.app",
+        "X-PawAid-Admin": "1"
+      };
+      const credentials = { username: TEST_ADMIN_USERNAME, password: TEST_ADMIN_PASSWORD };
+      const foreign = { ...headers, Origin: "https://different-preview.vercel.app" };
+      expect((await request(app).post("/api/admin/login").set(foreign).send(credentials)).status).toBe(403);
+      const response = await request(app).post("/api/admin/login").set(headers).send(credentials);
+      expect(response.status).toBe(200);
+      expect(response.headers["set-cookie"][0]).toMatch(/HttpOnly.*Secure.*SameSite=Strict/);
+    } finally {
+      if (previous === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = previous;
+    }
   });
 
   test("supports approval, soft-delete to Bin, restore, and permanent deletion", async () => {
     const vet = await Vet.create(validVet({ isApproved: false }));
     const login = await loginAsAdmin();
-    const auth = { Authorization: `Bearer ${login.body.token}` };
+    const auth = { ...ADMIN_ORIGIN, Cookie: login.headers["set-cookie"][0].split(";")[0] };
 
     const approval = await request(app).put(`/api/vets/${vet._id}/approve`).set(auth);
     expect(approval.status).toBe(200);
@@ -562,8 +652,8 @@ describe("Stripe test checkout and fulfillment", () => {
     stripe.checkout.sessions.expire.mockReset().mockResolvedValue({});
   });
 
-  function checkout(agent = customer, items = [{ productId: String(product.id), quantity: 2, price: 0.01 }]) {
-    return agent.post(checkoutPath).send({ items });
+  function checkout(agent = customer, items = [{ productId: String(product.id), quantity: 2, price: 0.01 }], attemptId = randomUUID()) {
+    return agent.post(checkoutPath).send({ items, attemptId });
   }
 
   function sessionFor(order, overrides = {}) {
@@ -608,6 +698,65 @@ describe("Stripe test checkout and fulfillment", () => {
     const catalog = await request(app).get("/api/products");
     expect(catalog.body[0].stock).toBe(2);
     expect(catalog.body[0]).not.toHaveProperty("reservedStock");
+  });
+
+  test("deduplicates parallel clicks, resumes the original URL, and allows a new attempt after payment", async () => {
+    const attemptId = randomUUID();
+    const same = () => checkout(customer, undefined, attemptId);
+    const create = stripe.checkout.sessions.create.getMockImplementation();
+    const sessions = new Map();
+    stripe.checkout.sessions.create.mockImplementation((params, options) => {
+      if (!sessions.has(options.idempotencyKey)) sessions.set(options.idempotencyKey, create(params, options));
+      return sessions.get(options.idempotencyKey);
+    });
+    const parallel = await Promise.all([same(), same()]);
+    const successful = parallel.find(result => result.status === 200);
+    expect(successful).toBeDefined();
+    const order = await Order.findById(successful.body.orderId);
+    expect(await Order.countDocuments()).toBe(1);
+    expect(sessions.size).toBe(1);
+    stripe.checkout.sessions.retrieve.mockResolvedValue(sessionFor(order, {
+      status: "open", payment_status: "unpaid", payment_intent: null, url: successful.body.url
+    }));
+    expect((await same()).body).toEqual(successful.body);
+    expect((await checkout(customer)).status).toBe(409);
+    expect((await checkout(customer, [{ productId: product.id, quantity: 1 }], attemptId)).status).toBe(409);
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
+    expect((await webhook(order)).status).toBe(200);
+    expect((await same()).body).toMatchObject({ status: "paid", orderId: order.id });
+    expect((await checkout(customer)).status).toBe(200);
+    expect(sessions.size).toBe(2);
+  });
+
+  test("allows only one reservation when different attempts race for the same customer", async () => {
+    stripe.checkout.sessions.retrieve.mockImplementation(async id => {
+      const order = await Order.findOne({ stripeSessionId: id });
+      return sessionFor(order, { status: "open", payment_status: "unpaid", payment_intent: null });
+    });
+    const requests = await Promise.all([checkout(), checkout()]);
+    expect(requests.map(response => response.status).sort()).toEqual([200, 409]);
+    expect(await Order.countDocuments()).toBe(1);
+    expect(stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+    expect(await Product.findById(product.id)).toMatchObject({ reservedStock: 2 });
+    expect((await customer.post(checkoutPath).send({
+      items: [{ productId: product.id, quantity: 1 }], attemptId: randomUUID(),
+      accountId: new mongoose.Types.ObjectId().toString()
+    })).status).toBe(403);
+  });
+
+  test("retries an uncertain Stripe request with the same parameters and idempotency key", async () => {
+    const attemptId = randomUUID();
+    stripe.checkout.sessions.create.mockRejectedValueOnce(new Error("Connection interrupted"));
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await checkout(customer, undefined, attemptId)).status).toBe(500);
+      expect(await Order.countDocuments({ status: "pending" })).toBe(1);
+      expect((await checkout(customer, undefined, attemptId)).status).toBe(200);
+      expect(stripe.checkout.sessions.create.mock.calls[0]).toEqual(stripe.checkout.sessions.create.mock.calls[1]);
+      expect(await Product.findById(product.id)).toMatchObject({ reservedStock: 2 });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   test("rejects checkout without user authentication", async () => {
@@ -656,7 +805,7 @@ describe("Stripe test checkout and fulfillment", () => {
     try {
       const response = await checkout();
       expect(response.status).toBe(500);
-      expect(response.body).toEqual({ error: "Unable to create Stripe checkout session." });
+      expect(response.body).toEqual({ error: "Unable to create Stripe checkout session.", newAttemptRequired: true });
       expect(log.mock.calls).toHaveLength(1);
       expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
         event: "stripe_checkout_failed",

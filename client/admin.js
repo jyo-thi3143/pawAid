@@ -121,23 +121,35 @@ function adminLocationLine(vet) {
 // HELPER: GET ADMIN TOKEN
 // ========================================
 
-function getAdminToken() {
-  return localStorage.getItem("adminToken");
+const adminHeaders = { "X-PawAid-Admin": "1" };
+
+async function adminFetch(url, options = {}) {
+  const response = await fetch(url, {
+    ...options, credentials: "same-origin", headers: { ...options.headers, ...adminHeaders }
+  });
+  if (response.status === 401 && !["/api/admin/login", "/api/admin/me"].includes(url)) showAdminLogin();
+  return response;
 }
 
-
-// ========================================
-// HELPER: ADMIN REQUEST HEADERS
-// ========================================
-
-function getAdminHeaders() {
-  const token = getAdminToken();
-
-  return {
-    "Authorization": `Bearer ${token}`
-  };
+function showAdminDashboard(username) {
+  loginSection.style.display = "none";
+  adminDashboard.style.display = "block";
+  profileMenu.style.display = "block";
+  profileUsername.textContent = username;
+  showAdminPage("admin-home");
+  fetchPendingVets();
+  fetchApprovedVets();
+  fetchDeletedVets();
 }
 
+function showAdminLogin() {
+  profileDropdown.classList.remove("show");
+  profileMenu.style.display = "none";
+  adminDashboard.style.display = "none";
+  loginSection.style.display = "block";
+  loginForm.reset();
+  loginMessage.textContent = "";
+}
 
 // ========================================
 // LOGIN
@@ -150,7 +162,7 @@ loginForm.addEventListener("submit", async (event) => {
   const password = document.getElementById("password").value;
 
   try {
-    const response = await fetch("/api/admin/login", {
+    const response = await adminFetch("/api/admin/login", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -168,28 +180,9 @@ loginForm.addEventListener("submit", async (event) => {
       return;
     }
 
-    // Save authentication token
-    localStorage.setItem("adminToken", data.token);
-
-    // Show dashboard
-    loginSection.style.display = "none";
-    adminDashboard.style.display = "block";
-
-    // Show profile menu
-    profileMenu.style.display = "block";
-    profileUsername.textContent = username;
-
-    // Clear login message/form
     loginMessage.textContent = "";
     loginForm.reset();
-
-    // Start on Home
-    showAdminPage("admin-home");
-
-    // Load admin data
-    fetchPendingVets();
-    fetchApprovedVets();
-    fetchDeletedVets();
+    showAdminDashboard(data.username);
 
   } catch (error) {
     console.error(error);
@@ -252,19 +245,20 @@ profileButton.addEventListener("click", () => {
 // LOG OUT
 // ========================================
 
-logoutButton.addEventListener("click", () => {
-  localStorage.removeItem("adminToken");
-
-  profileDropdown.classList.remove("show");
-
-  profileMenu.style.display = "none";
-
-  adminDashboard.style.display = "none";
-  loginSection.style.display = "block";
-
-  loginForm.reset();
-  loginMessage.textContent = "";
+logoutButton.addEventListener("click", async () => {
+  try {
+    const response = await adminFetch("/api/admin/logout", { method: "POST" });
+    if (!response.ok) throw new Error("Logout failed");
+    showAdminLogin();
+  } catch {
+    alert("Unable to log out. Please try again.");
+  }
 });
+
+try { localStorage.removeItem("adminToken"); } catch { /* Storage may be disabled. */ }
+adminFetch("/api/admin/me").then(async response => {
+  if (response.ok) showAdminDashboard((await response.json()).username);
+}).catch(() => {});
 
 
 // ========================================
@@ -273,13 +267,7 @@ logoutButton.addEventListener("click", () => {
 
 async function fetchPendingVets() {
   try {
-    const token = getAdminToken();
-
-    const response = await fetch("/api/vets/pending", {
-      headers: {
-        "Authorization": `Bearer ${token}`
-      }
-    });
+    const response = await adminFetch("/api/vets/pending");
 
     if (!response.ok) {
       throw new Error("Failed to load pending listings");
@@ -361,13 +349,8 @@ function displayPendingVets(vets) {
 async function approveVet(id) {
 
   try {
-    const token = getAdminToken();
-
-    const response = await fetch(`/api/vets/${id}/approve`, {
-      method: "PUT",
-      headers: {
-        "Authorization": `Bearer ${token}`
-      }
+    const response = await adminFetch(`/api/vets/${id}/approve`, {
+      method: "PUT"
     });
 
     if (!response.ok) {
@@ -401,13 +384,8 @@ async function deleteVet(id) {
   }
 
   try {
-    const token = getAdminToken();
-
-    const response = await fetch(`/api/vets/${id}`, {
-      method: "DELETE",
-      headers: {
-        "Authorization": `Bearer ${token}`
-      }
+    const response = await adminFetch(`/api/vets/${id}`, {
+      method: "DELETE"
     });
 
     if (!response.ok) {
@@ -432,13 +410,7 @@ async function deleteVet(id) {
 async function fetchApprovedVets() {
 
   try {
-    const token = getAdminToken();
-
-    const response = await fetch("/api/vets/approved", {
-      headers: {
-        "Authorization": `Bearer ${token}`
-      }
-    });
+    const response = await adminFetch("/api/vets/approved");
 
     if (!response.ok) {
       throw new Error("Failed to load approved listings");
@@ -463,7 +435,7 @@ async function fetchApprovedVets() {
 async function fetchDeletedVets() {
 try{
   const response = await fetch ("/api/vets/bin",{
-    headers: getAdminHeaders()
+    headers: adminHeaders
   });
   if(!response.ok){
     throw new Error("Failed to fetch deleted listings ");
@@ -511,9 +483,9 @@ function displayDeletedVets(vets) {
 }
 async function restoreVet(id) {
   try {
-    const response = await fetch(`/api/vets/${id}/restore`, {
+    const response = await adminFetch(`/api/vets/${id}/restore`, {
       method: "PUT",
-      headers: getAdminHeaders()
+      headers: adminHeaders
     });
 
     if (!response.ok) {
@@ -540,9 +512,9 @@ async function permanentlyDeleteVet(id) {
   if (!confirmed) return;
 
   try {
-    const response = await fetch(`/api/vets/${id}/permanent`, {
+    const response = await adminFetch(`/api/vets/${id}/permanent`, {
       method: "DELETE",
-      headers: getAdminHeaders()
+      headers: adminHeaders
     });
 
     const result = await response.json().catch(() => ({}));
@@ -626,9 +598,7 @@ async function editVet(id) {
 
   try {
 
-    const response = await fetch(`/api/vets/admin/${id}`, {
-      headers: getAdminHeaders()
-    });
+    const response = await adminFetch(`/api/vets/admin/${id}`);
 
     if (!response.ok) {
       throw new Error("Failed to load vet listing");
@@ -883,14 +853,11 @@ async function saveVetChanges(id) {
       notes: document.getElementById("edit-notes").value.trim()
     };
 
-    const token = getAdminToken();
-
-    const response = await fetch(`/api/vets/${id}`, {
+    const response = await adminFetch(`/api/vets/${id}`, {
       method: "PUT",
 
       headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
+        "Content-Type": "application/json"
       },
 
       body: JSON.stringify(updatedVet)
@@ -937,14 +904,8 @@ async function deleteApprovedVet(id) {
 
   try {
 
-    const token = getAdminToken();
-
-    const response = await fetch(`/api/vets/${id}`, {
-      method: "DELETE",
-
-      headers: {
-        "Authorization": `Bearer ${token}`
-      }
+    const response = await adminFetch(`/api/vets/${id}`, {
+      method: "DELETE"
     });
 
     if (!response.ok) {
