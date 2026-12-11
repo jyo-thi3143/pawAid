@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
+const authRateLimit = require("../middleware/authRateLimit");
 const { clearUserCookie, requireUser, safeUser, setUserCookie } = require("../auth");
 
 const router = express.Router();
@@ -18,7 +19,7 @@ function signupError(message) {
   return { message };
 }
 
-router.post("/signup", async (req, res) => {
+router.post("/signup", authRateLimit("signup", 5), async (req, res) => {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
     ? req.body
     : {};
@@ -33,10 +34,13 @@ router.post("/signup", async (req, res) => {
   if (!USERNAME_PATTERN.test(username)) {
     return res.status(400).json(signupError("Username must be 3–30 characters using letters, numbers, dots, underscores, or hyphens."));
   }
-  if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
+  if (Buffer.byteLength(email, "utf8") > 254 || !EMAIL_PATTERN.test(email)) {
     return res.status(400).json(signupError("Enter a valid email address."));
   }
-  if (password.length < MIN_PASSWORD_LENGTH || Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+  if (
+    password.length < MIN_PASSWORD_LENGTH || Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES ||
+    Buffer.byteLength(confirmPassword, "utf8") > MAX_PASSWORD_BYTES
+  ) {
     return res.status(400).json(signupError("Password must be at least 8 characters and no more than 72 bytes."));
   }
   if (password !== confirmPassword) {
@@ -65,7 +69,7 @@ router.post("/signup", async (req, res) => {
   }
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", authRateLimit("user-login", 10), async (req, res) => {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
     ? req.body
     : {};
@@ -74,7 +78,8 @@ router.post("/login", async (req, res) => {
   const normalizedIdentifier = identifier.toLowerCase();
   const password = typeof body.password === "string" ? body.password : "";
 
-  if (!identifier || !password || Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+  if (!identifier || Buffer.byteLength(identifier, "utf8") > 254 || !password ||
+      Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
     return res.status(401).json({ message: "Invalid username/email or password." });
   }
 

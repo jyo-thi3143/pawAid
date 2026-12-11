@@ -626,9 +626,9 @@ async function editVet(id) {
 
   try {
 
-    // This GET route is public, so authentication
-    // is not required here.
-    const response = await fetch(`/api/vets/${id}`);
+    const response = await fetch(`/api/vets/admin/${id}`, {
+      headers: getAdminHeaders()
+    });
 
     if (!response.ok) {
       throw new Error("Failed to load vet listing");

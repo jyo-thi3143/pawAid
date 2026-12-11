@@ -39,12 +39,8 @@ async function connectToDatabase() {
 }
 
 app.use("/api", async (req, res, next) => {
-  // Admin login and user logout can respond without MongoDB.
-  // All other database-backed API requests use the shared connection.
-  if (
-    req.method === "POST" &&
-    ["/admin/login", "/auth/logout"].includes(req.path)
-  ) {
+  // Logout only clears a cookie. Login and signup use MongoDB-backed limits.
+  if (req.method === "POST" && req.path === "/auth/logout") {
     return next();
   }
 

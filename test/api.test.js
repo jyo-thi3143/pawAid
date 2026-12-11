@@ -1,7 +1,8 @@
 jest.mock("stripe", () => {
   const Stripe = jest.requireActual("stripe");
   return Object.assign(jest.fn(() => ({
-    checkout: { sessions: { create: jest.fn(), retrieve: jest.fn(), expire: jest.fn() } }
+    checkout: { sessions: { create: jest.fn(), retrieve: jest.fn(), expire: jest.fn() } },
+    events: { list: jest.fn() }
   })), { webhooks: Stripe.webhooks });
 });
 
@@ -31,6 +32,7 @@ let Vet;
 let CommunityReport;
 let Product;
 let Order;
+let AuthRateLimit;
 let testAdminPasswordHash;
 
 beforeAll(async () => {
@@ -52,11 +54,13 @@ beforeAll(async () => {
   CommunityReport = require("../server/models/CommunityReport");
   Product = require("../server/models/Product");
   Order = require("../server/models/Order");
-  await Promise.all([Order.init(), User.init(), Vet.init(), CommunityReport.init(), Product.init()]);
+  AuthRateLimit = require("../server/models/AuthRateLimit");
+  await Promise.all([AuthRateLimit.init(), Order.init(), User.init(), Vet.init(), CommunityReport.init(), Product.init()]);
 });
 
 beforeEach(async () => {
   await Promise.all([
+    AuthRateLimit.deleteMany({}),
     Order.deleteMany({}),
     User.deleteMany({}),
     Vet.deleteMany({}),
@@ -87,17 +91,43 @@ async function signup(agent = request(app), overrides = {}) {
   });
 }
 
-async function loginAsAdmin() {
-  // The existing admin route logs status details. Keep those logs out of test output.
-  const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-  try {
-    return await request(app)
-      .post("/api/admin/login")
-      .send({ username: TEST_ADMIN_USERNAME, password: TEST_ADMIN_PASSWORD });
-  } finally {
-    logSpy.mockRestore();
-  }
+function loginAsAdmin() {
+  return request(app).post("/api/admin/login")
+    .send({ username: TEST_ADMIN_USERNAME, password: TEST_ADMIN_PASSWORD });
 }
+
+describe("Authentication rate limits", () => {
+  test.each([
+    ["/api/admin/login", 5, 401],
+    ["/api/auth/login", 10, 401],
+    ["/api/auth/signup", 5, 400]
+  ])("%s enforces a shared limit across concurrent requests", async (route, limit, rejected) => {
+    const responses = await Promise.all(Array.from({ length: limit + 2 }, () =>
+      request(app).post(route).send({})
+    ));
+    expect(responses.filter(response => response.status === rejected)).toHaveLength(limit);
+    const blocked = responses.filter(response => response.status === 429);
+    expect(blocked).toHaveLength(2);
+    expect(Number(blocked[0].headers["retry-after"])).toBeGreaterThan(0);
+    expect(await AuthRateLimit.findOne().lean()).toMatchObject({ attempts: limit + 2 });
+  });
+
+  test("keeps admin login usable and refuses non-string and oversized credentials without match logs", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      for (const body of [
+        { username: {}, password: TEST_ADMIN_PASSWORD },
+        { username: TEST_ADMIN_USERNAME, password: "é".repeat(37) }
+      ]) {
+        expect((await request(app).post("/api/admin/login").send(body)).status).toBe(401);
+      }
+      expect((await loginAsAdmin()).status).toBe(200);
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
 
 function validVet(overrides = {}) {
   return {
@@ -262,8 +292,32 @@ describe("Public vet API", () => {
 
     expect(valid.status).toBe(200);
     expect(valid.body.name).toBe(vet.name);
-    // The current route catches Mongoose cast errors as a server error.
-    expect(invalid.status).toBe(500);
+    expect(invalid.status).toBe(400);
+  });
+
+  test("keeps pending, rejected, and deleted listings private and blocks public feedback", async () => {
+    const hidden = await Vet.create([
+      validVet({ isApproved: false }), validVet({ isApproved: false, isDeleted: true }),
+      validVet({ isDeleted: true })
+    ]);
+    const { body: { token } } = await loginAsAdmin();
+    const userToken = require("../server/auth").createUserToken(await User.create({
+      username: "visitor", email: "visitor@example.test", passwordHash: "not-used"
+    }));
+    for (const vet of hidden) {
+      const listing = `/api/vets/${vet.id}`;
+      const adminDetail = `/api/vets/admin/${vet.id}`;
+      expect((await request(app).get(listing)).status).toBe(404);
+      expect((await request(app).put(`${listing}/confirm`)).status).toBe(404);
+      expect((await request(app).post(`${listing}/report`).send({ reason: "closed" })).status).toBe(404);
+      expect((await Vet.findById(vet.id)).confirmations).toBe(0);
+      expect((await request(app).get(adminDetail)).status).toBe(401);
+      expect((await request(app).get(adminDetail).set("Authorization", `Bearer ${userToken}`)).status).toBe(403);
+      expect((await request(app).get(adminDetail).set("Authorization", `Bearer ${token}`)).status).toBe(200);
+    }
+    expect(await CommunityReport.countDocuments()).toBe(0);
+    const active = await Vet.create(validVet());
+    expect((await request(app).put(`/api/vets/${active.id}/confirm`)).body.confirmations).toBe(1);
   });
 
   test("accepts a public submission as pending and returns user text as JSON data", async () => {
@@ -504,6 +558,7 @@ describe("Stripe test checkout and fulfillment", () => {
       return { id, url: `https://checkout.stripe.test/${id}`, livemode: false };
     });
     stripe.checkout.sessions.retrieve.mockReset();
+    stripe.events.list.mockReset();
     stripe.checkout.sessions.expire.mockReset().mockResolvedValue({});
   });
 
@@ -787,6 +842,56 @@ describe("Stripe test checkout and fulfillment", () => {
     expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
   });
 
+  test("recovery defaults to dry-run and applies an expired reservation exactly once", async () => {
+    const { recoverOrder } = require("../server/reconcileOrder");
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    stripe.checkout.sessions.retrieve.mockResolvedValue(sessionFor(order, {
+      status: "expired", payment_status: "unpaid", payment_intent: null
+    }));
+    expect(await recoverOrder(order.id)).toMatchObject({
+      dryRun: true, currentStatus: "pending", reconciledStatus: "cancelled"
+    });
+    expect((await Order.findById(order.id)).status).toBe("pending");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
+
+    const path = `/api/stripe/orders/${order.id}/reconcile`;
+    const results = await Promise.all([recoverOrder(order.id, { apply: true }), customer.post(path)]);
+    expect(results[0]).toMatchObject({ dryRun: false, reconciledStatus: "cancelled" });
+    expect(results[1].body.status).toBe("cancelled");
+    expect((await customer.post(path)).body.status).toBe("cancelled");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+  });
+
+  test("releases a missed asynchronous failure only with matching Stripe evidence and an unpaid intent", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    const path = `/api/stripe/orders/${order.id}/reconcile`;
+    const intent = { id: "pi_test", status: "requires_payment_method", livemode: false, currency: "usd", amount_received: 0 };
+    const session = sessionFor(order, { payment_status: "unpaid", payment_intent: intent });
+    const failure = {
+      type: "checkout.session.async_payment_failed", livemode: false,
+      data: { object: sessionFor(order, { payment_status: "unpaid" }) }
+    };
+    stripe.checkout.sessions.retrieve.mockResolvedValueOnce({
+      ...session, payment_intent: { ...intent, status: "processing" }
+    });
+    expect((await customer.post(path)).body.status).toBe("pending");
+    expect(stripe.events.list).not.toHaveBeenCalled();
+
+    stripe.checkout.sessions.retrieve.mockResolvedValue(session);
+    stripe.events.list.mockResolvedValueOnce({ data: [{
+      ...failure, data: { object: { ...failure.data.object, id: "cs_wrong" } }
+    }], has_more: false });
+    expect((await customer.post(path)).body.status).toBe("pending");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
+
+    stripe.events.list.mockResolvedValueOnce({ data: [failure], has_more: false });
+    expect((await customer.post(path)).body.status).toBe("failed");
+    expect((await webhook(order, failure.type, { payment_status: "unpaid" })).status).toBe(200);
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+  });
+
   test("only the authenticated owner can view or cancel an order", async () => {
     const { body } = await checkout();
     const path = `/api/stripe/orders/${body.orderId}`;
@@ -804,4 +909,14 @@ describe("Stripe test checkout and fulfillment", () => {
     expect(result.body).toMatchObject({ orderId: body.orderId, status: "pending", totalAmount: 2500 });
     expect(result.body).not.toHaveProperty("stripeSessionId");
   });
+});
+
+
+test("removes the destructive vet reset while retaining the candidate importer and product seed", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const server = path.join(__dirname, "../server");
+  expect(fs.existsSync(path.join(server, "seed.js"))).toBe(false);
+  expect(fs.existsSync(path.join(server, "importVets.js"))).toBe(true);
+  expect(typeof seedProducts).toBe("function");
 });

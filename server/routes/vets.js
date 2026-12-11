@@ -1,8 +1,11 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const router = express.Router();
 const Vet = require("../models/Vet");
 const CommunityReport = require("../models/CommunityReport");
 const {requireAdmin} = require("../admin");
+
+const PUBLIC_LISTING = { isApproved: true, isDeleted: { $ne: true } };
 
 const EDITABLE_FIELDS = [
   "name", "organizationId", "resourceType", "locationType", "address", "city",
@@ -89,11 +92,7 @@ router.get("/", async (req, res) => {
       }
     }
 
-    let filter =
-    {
-      isApproved: true,
-      isDeleted: { $ne: true }
-    };
+    const filter = { ...PUBLIC_LISTING };
 
     if (zip) filter.zip = zip;
     if (service) filter.services = { $in: [service] };
@@ -208,11 +207,11 @@ router.put("/:id/approve", requireAdmin, async (req, res) => {
 // To confirm that a vet listing is still accurate
 router.put("/:id/confirm", async (req, res) => {
   try {
-    const updatedVet = await Vet.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { confirmations: 1 } },    // Take the current confirmation number and increase it by 1
-      { new: true }
-    );
+    const listing = publicListingById(req, res);
+    if (!listing) return;
+    const updatedVet = await Vet.findOneAndUpdate(listing, {
+      $inc: { confirmations: 1 }
+    }, { returnDocument: "after" });
 
     if (!updatedVet) {
       return res.status(404).json({
@@ -233,7 +232,9 @@ router.put("/:id/confirm", async (req, res) => {
 // Submit a community report for a vet listing
 router.post("/:id/report", async (req, res) => {
   try {
-    const { reason, details } = req.body;
+    const listing = publicListingById(req, res);
+    if (!listing) return;
+    const { reason, details } = req.body ?? {};
 
     if (!CommunityReport.schema.path("reason").enumValues.includes(reason)) {
       return res.status(400).json({ message: "Invalid report reason" });
@@ -243,7 +244,7 @@ router.post("/:id/report", async (req, res) => {
     }
 
     // Make sure the vet exists
-    const vet = await Vet.findById(req.params.id);
+    const vet = await Vet.exists(listing);
 
     if (!vet) {
       return res.status(404).json({
@@ -330,23 +331,30 @@ router.delete("/:id/permanent", requireAdmin, async (req, res) => {
 // GET /api/vets/:id
 // Get one vet listing by ID
 // ============================================================
-router.get("/:id", async (req, res) => {
-  try {
-    const vet = await Vet.findById(req.params.id);
-
-    if (!vet) {
-      return res.status(404).json({
-        message: "Vet listing not found"
-      });
-    }
-
-    res.status(200).json(vet);
-  } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+function publicListingById(req, res) {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+    res.status(400).json({ message: "Invalid listing ID" });
+    return null;
   }
+  return { ...PUBLIC_LISTING, _id: req.params.id };
+}
+
+router.get("/admin/:id", requireAdmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+    return res.status(400).json({ message: "Invalid listing ID" });
+  }
+  const vet = await Vet.findById(req.params.id);
+  if (!vet) return res.status(404).json({ message: "Vet listing not found" });
+  return res.json(vet);
+});
+
+router.get("/:id", async (req, res) => {
+  const listing = publicListingById(req, res);
+  if (!listing) return;
+  const vet = await Vet.findOne(listing);
+  if (!vet) return res.status(404).json({ message: "Vet listing not found" });
+  return res.json(vet);
 });
 
 // ============================================================

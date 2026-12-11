@@ -88,3 +88,20 @@ PawAid uses open-source packages listed in package.json. Their licenses and usag
 
 ## Author
 JYO - CISC 4900, Brooklyn College, Fall 2026
+
+## Checkout reservation recovery
+
+Use a development or authorized operations database and the Stripe sandbox key belonging to the order. Preview the result for one order before applying it:
+
+```sh
+node server/reconcileOrder.js <order-id>
+node server/reconcileOrder.js <order-id> --apply
+```
+
+The first command reads MongoDB and Stripe and reports the current and proposed order status without writes. Run the second command only after verifying the database target and proposed status. It checks Stripe again and applies the same transaction used by checkout reconciliation. Repeating a completed recovery leaves stock unchanged. The command does not create a payment or expire a Stripe session.
+
+Open and processing payments retain their reservations. For a completed, unpaid session with a PaymentIntent that requires a payment method, recovery requires the matching Stripe asynchronous failure event. If Stripe no longer retains the event, or it falls outside the bounded event lookup, the order remains pending. Use the sandbox dashboard and webhook delivery history to investigate.
+
+## Authentication attempt limits
+
+Admin login and signup allow five attempts each per IP per 15-minute window. User login allows ten. MongoDB stores shared counters in `authratelimits`, using the built-in unique `_id` index. Mongoose creates the `expiresAt` TTL index automatically when automatic index creation is enabled. If indexes are managed separately, create `{ expiresAt: 1 }` with `expireAfterSeconds: 0`. The database user needs access to read and write the counter collection.

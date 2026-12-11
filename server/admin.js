@@ -1,43 +1,30 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const authRateLimit = require("./middleware/authRateLimit");
 
 const router = express.Router();
 
-router.post("/login", async (req, res) => {
-    const { username, password } = req.body;
+router.post("/login", authRateLimit("admin-login", 5), async (req, res) => {
+    const { username, password } = req.body ?? {};
+    const invalid = () => res.status(401).json({ message: "Invalid username or password" });
+    if (
+        typeof username !== "string" || !username || Buffer.byteLength(username, "utf8") > 254 ||
+        typeof password !== "string" || !password || Buffer.byteLength(password, "utf8") > 72
+    ) return invalid();
 
-    console.log("Admin username loaded:", process.env.ADMIN_USERNAME);
-    console.log(
-        "Password hash loaded:",
-        Boolean(process.env.ADMIN_PASSWORD_HASH)
-    );
-
-    console.log(
-        "Username matches:",
-        username === process.env.ADMIN_USERNAME
-    );
-
-    const passwordMatches = await bcrypt.compare(
-        password,
-        process.env.ADMIN_PASSWORD_HASH
-    );
-
-    console.log("Password matches:", passwordMatches);
-
-    if (username !== process.env.ADMIN_USERNAME || !passwordMatches) {
-        return res.status(401).json({
-            message: "Invalid username or password"
-        });
+    if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD_HASH || !process.env.JWT_SECRET) {
+        return res.status(503).json({ message: "Authentication is temporarily unavailable." });
     }
 
-    const token = jwt.sign(
-        { role: "admin" },
-        process.env.JWT_SECRET,
-        { expiresIn: "2h" }
-    );
-
-    res.json({ token });
+    try {
+        const passwordMatches = await bcrypt.compare(password, process.env.ADMIN_PASSWORD_HASH);
+        if (username !== process.env.ADMIN_USERNAME || !passwordMatches) return invalid();
+        const token = jwt.sign({ role: "admin" }, process.env.JWT_SECRET, { expiresIn: "2h" });
+        return res.json({ token });
+    } catch {
+        return res.status(503).json({ message: "Authentication is temporarily unavailable." });
+    }
 });
 
 function requireAdmin(req, res, next) {
