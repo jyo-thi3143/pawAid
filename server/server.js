@@ -10,12 +10,17 @@ const path = require("path");
 const os = require("os");
 const { logServerFailure } = require("./utils/serverDiagnostics");
 
+const { isSameOrigin } = require("./middleware/requestOrigin");
+
 const app = express();
 
 const MONGO_URI = process.env.MONGO_URI;
 let mongoConnectionPromise = null;
 
-app.use(cors());
+app.use("/api", cors((req, done) => {
+  const origin = req.get("origin");
+  done(null, { origin: isSameOrigin(req, origin) ? origin : false });
+}));
 app.use("/api/stripe/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "../client")));
@@ -38,16 +43,7 @@ async function connectToDatabase() {
   await mongoConnectionPromise;
 }
 
-app.use("/api", async (req, res, next) => {
-  // Admin login and user logout can respond without MongoDB.
-  // All other database-backed API requests use the shared connection.
-  if (
-    req.method === "POST" &&
-    ["/admin/login", "/auth/logout"].includes(req.path)
-  ) {
-    return next();
-  }
-
+async function requireDatabase(req, res, next) {
   try {
     await connectToDatabase();
     next();
@@ -58,38 +54,50 @@ app.use("/api", async (req, res, next) => {
       message: "Database connection failed"
     });
   }
-});
+}
 
 // Authentication
 const authRoutes = require("./routes/auth");
 
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", (req, res, next) => req.method === "POST" && req.path === "/logout"
+  ? next() : requireDatabase(req, res, next), authRoutes);
 
 // Admin routes
 const { router: adminRoutes } = require("./admin");
 
-app.use("/api/admin", adminRoutes);
+app.use("/api/admin", (req, res, next) => req.path === "/logout" || req.path === "/me"
+  ? next() : requireDatabase(req, res, next), adminRoutes);
 
 // Vet routes
 const vetRoutes = require("./routes/vets");
 
-app.use("/api/vets", vetRoutes);
+app.use("/api/vets", requireDatabase, vetRoutes);
 
 // Product routes
 const productRoutes = require("./routes/products");
 
-app.use("/api/products", productRoutes);
+app.use("/api/products", requireDatabase, productRoutes);
 
 // Stripe routes
 const stripeRoutes = require("./routes/stripe");
 
-app.use("/api/stripe", stripeRoutes);
+app.use("/api/stripe", requireDatabase, stripeRoutes);
 
 // API health check
 app.get("/api", (req, res) => {
   res.json({
     message: "PawAid API is running!"
   });
+});
+
+app.use("/api", (req, res) => res.status(404).json({ message: "API route not found." }));
+app.use("/api", (error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.status === 400 || error.status === 413) {
+    return res.status(error.status).json({ message: "Invalid request body." });
+  }
+  logServerFailure("api_request_failed", error, {});
+  return res.status(500).json({ message: "Unable to complete the request." });
 });
 
 // Serve the frontend for non-API routes

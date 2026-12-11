@@ -1,8 +1,27 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const router = express.Router();
 const Vet = require("../models/Vet");
 const CommunityReport = require("../models/CommunityReport");
-const {requireAdmin} = require("../admin");
+const { requireAdmin } = require("../admin");
+const rateLimit = require("../middleware/authRateLimit");
+const { logServerFailure } = require("../utils/serverDiagnostics");
+
+const publicWriteLimit = (scope, count) => rateLimit(scope, count, "This action is temporarily unavailable.");
+const isBodyObject = value => value && typeof value === "object" && !Array.isArray(value);
+
+router.param("id", (req, res, next, id) => mongoose.isObjectIdOrHexString(id)
+  ? next() : res.status(400).json({ message: "Invalid listing ID" }));
+
+function listingFailure(res, error) {
+  if (error.name === "ValidationError" || error.name === "CastError") {
+    return res.status(400).json({ message: "Invalid listing data." });
+  }
+  logServerFailure("vet_request_failed", error, {});
+  return res.status(500).json({ message: "Unable to complete the listing request." });
+}
+
+const PUBLIC_LISTING = { isApproved: true, isDeleted: { $ne: true } };
 
 const EDITABLE_FIELDS = [
   "name", "organizationId", "resourceType", "locationType", "address", "city",
@@ -56,8 +75,8 @@ router.get("/", async (req, res) => {
   try {
     const { zip, service } = req.query;
 
-    if (zip && !/^\d{5}(?:-\d{4})?$/.test(zip)) return res.status(400).json({ message: "Invalid ZIP code" });
-    if (service && !Vet.schema.path("services").embeddedSchemaType.enumValues.includes(service)) {
+    if (zip !== undefined && (typeof zip !== "string" || !/^\d{5}(?:-\d{4})?$/.test(zip))) return res.status(400).json({ message: "Invalid ZIP code" });
+    if (service !== undefined && !Vet.schema.path("services").embeddedSchemaType.enumValues.includes(service)) {
       return res.status(400).json({ message: "Invalid service" });
     }
 
@@ -89,11 +108,7 @@ router.get("/", async (req, res) => {
       }
     }
 
-    let filter =
-    {
-      isApproved: true,
-      isDeleted: { $ne: true }
-    };
+    const filter = { ...PUBLIC_LISTING };
 
     if (zip) filter.zip = zip;
     if (service) filter.services = { $in: [service] };
@@ -128,10 +143,7 @@ router.get("/", async (req, res) => {
 
     res.status(200).json(vets);
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -149,10 +161,7 @@ router.get("/pending", requireAdmin, async (req, res) => {
 
     res.status(200).json(vets);
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -170,10 +179,7 @@ router.get("/approved",requireAdmin, async (req, res) => {
 
     res.status(200).json(vets);
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -186,7 +192,7 @@ router.put("/:id/approve", requireAdmin, async (req, res) => {
     const updatedVet = await Vet.findByIdAndUpdate(
       req.params.id,
       { isApproved: true },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
 
     if (!updatedVet) {
@@ -197,22 +203,21 @@ router.put("/:id/approve", requireAdmin, async (req, res) => {
 
     res.status(200).json(updatedVet);
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
 
 // To confirm that a vet listing is still accurate
-router.put("/:id/confirm", async (req, res) => {
+router.put("/:id/confirm", publicWriteLimit("vet-confirm", 30), async (req, res) => {
   try {
-    const updatedVet = await Vet.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { confirmations: 1 } },    // Take the current confirmation number and increase it by 1
-      { new: true }
-    );
+    if (req.body !== undefined && (!isBodyObject(req.body) || Object.keys(req.body).length)) {
+      return res.status(400).json({ message: "Confirmation does not accept listing data." });
+    }
+    const listing = { ...PUBLIC_LISTING, _id: req.params.id };
+    const updatedVet = await Vet.findOneAndUpdate(listing, {
+      $inc: { confirmations: 1 }
+    }, { returnDocument: "after" });
 
     if (!updatedVet) {
       return res.status(404).json({
@@ -223,16 +228,17 @@ router.put("/:id/confirm", async (req, res) => {
     res.status(200).json(updatedVet);
 
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
 // Submit a community report for a vet listing
-router.post("/:id/report", async (req, res) => {
+router.post("/:id/report", publicWriteLimit("vet-report", 10), async (req, res) => {
   try {
+    if (!isBodyObject(req.body) || Object.keys(req.body).some(field => !["reason", "details"].includes(field))) {
+      return res.status(400).json({ message: "Invalid report data." });
+    }
+    const listing = { ...PUBLIC_LISTING, _id: req.params.id };
     const { reason, details } = req.body;
 
     if (!CommunityReport.schema.path("reason").enumValues.includes(reason)) {
@@ -243,7 +249,7 @@ router.post("/:id/report", async (req, res) => {
     }
 
     // Make sure the vet exists
-    const vet = await Vet.findById(req.params.id);
+    const vet = await Vet.exists(listing);
 
     if (!vet) {
       return res.status(404).json({
@@ -264,10 +270,7 @@ router.post("/:id/report", async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 // ============================================================
@@ -280,10 +283,7 @@ router.get("/bin", requireAdmin, async (req, res) => {
 
     res.status(200).json(vets);
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -319,10 +319,7 @@ router.delete("/:id/permanent", requireAdmin, async (req, res) => {
       message: "Listing permanently deleted"
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -330,23 +327,17 @@ router.delete("/:id/permanent", requireAdmin, async (req, res) => {
 // GET /api/vets/:id
 // Get one vet listing by ID
 // ============================================================
+router.get("/admin/:id", requireAdmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const vet = await Vet.findById(req.params.id);
+  if (!vet) return res.status(404).json({ message: "Vet listing not found" });
+  return res.json(vet);
+});
+
 router.get("/:id", async (req, res) => {
-  try {
-    const vet = await Vet.findById(req.params.id);
-
-    if (!vet) {
-      return res.status(404).json({
-        message: "Vet listing not found"
-      });
-    }
-
-    res.status(200).json(vet);
-  } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
-  }
+  const vet = await Vet.findOne({ ...PUBLIC_LISTING, _id: req.params.id });
+  if (!vet) return res.status(404).json({ message: "Vet listing not found" });
+  return res.json(vet);
 });
 
 // ============================================================
@@ -354,11 +345,19 @@ router.get("/:id", async (req, res) => {
 // Submit a new vet listing
 // Checks for duplicate listings first
 // ============================================================
-router.post("/", async (req, res) => {
+router.post("/", publicWriteLimit("vet-submit", 10), async (req, res) => {
   try {
+    if (!isBodyObject(req.body)) return res.status(400).json({ message: "Listing data must be an object." });
     const input = pickFields(req.body, ["name", "address", "city", "state", "zip", "phone", "website", "notes", "services", "isFree"]);
     const validationError = validateVetInput({ ...input, locationType: "fixed" });
     if (validationError) return res.status(400).json({ message: validationError });
+    if ((input.notes !== undefined && typeof input.notes !== "string") ||
+        (input.isFree !== undefined && typeof input.isFree !== "boolean") ||
+        input.services.length > Vet.schema.path("services").embeddedSchemaType.enumValues.length) {
+      return res.status(400).json({ message: "Invalid listing data." });
+    }
+    for (const key of ["name", "address", "city", "state", "zip"]) input[key] = input[key].trim();
+    input.state = input.state.toUpperCase();
     const { name, address, city, state, zip } = input;
 
     // Check if this vet listing already exists
@@ -391,10 +390,7 @@ router.post("/", async (req, res) => {
 
     res.status(201).json(savedVet);
   } catch (error) {
-    res.status(400).json({
-      message: "Validation error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -421,10 +417,7 @@ router.put("/:id",requireAdmin, async (req, res) => {
 
     res.status(200).json(updatedVet);
   } catch (error) {
-    res.status(400).json({
-      message: "Update error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -434,7 +427,7 @@ router.put("/:id/restore", requireAdmin, async (req, res) => {
     const restoredVet = await Vet.findByIdAndUpdate(
       req.params.id,
       { isDeleted: false },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!restoredVet) {
@@ -448,10 +441,7 @@ router.put("/:id/restore", requireAdmin, async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 
@@ -464,7 +454,7 @@ router.delete("/:id",requireAdmin, async (req, res) => {
     const deletedVet = await Vet.findByIdAndUpdate(
       req.params.id,
       {isDeleted: true},
-      {new: true}
+      { returnDocument: "after" }
     );
 
     if (!deletedVet) {
@@ -477,10 +467,7 @@ router.delete("/:id",requireAdmin, async (req, res) => {
       message: "Listing moved to Bin"
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message
-    });
+    return listingFailure(res, error);
   }
 });
 

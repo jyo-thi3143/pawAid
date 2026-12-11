@@ -1,14 +1,17 @@
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("./models/User");
+const { isVercel } = require("./middleware/requestOrigin");
 
 const USER_COOKIE_NAME = "pawaidUserSession";
+const LEGACY_USER_COOKIE_PATH = "/api/auth";
+const USER_AUDIENCE = "pawaid-user";
 const USER_SESSION_SECONDS = 2 * 60 * 60;
 
 function userCookieOptions() {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isVercel() || process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: USER_SESSION_SECONDS * 1000
@@ -18,6 +21,7 @@ function userCookieOptions() {
 function clearUserCookie(res) {
   const { maxAge, ...options } = userCookieOptions();
   res.clearCookie(USER_COOKIE_NAME, options);
+  res.clearCookie(USER_COOKIE_NAME, { ...options, path: LEGACY_USER_COOKIE_PATH });
 }
 
 function readCookie(req, cookieName) {
@@ -44,13 +48,15 @@ function createUserToken(user) {
   return jwt.sign(
     { id: String(user._id), role: "user" },
     process.env.JWT_SECRET,
-    { expiresIn: USER_SESSION_SECONDS }
+    { algorithm: "HS256", audience: USER_AUDIENCE, expiresIn: USER_SESSION_SECONDS }
   );
 }
 
 function setUserCookie(res, user) {
   const token = createUserToken(user);
-  res.cookie(USER_COOKIE_NAME, token, userCookieOptions());
+  const { maxAge, ...options } = userCookieOptions();
+  res.clearCookie(USER_COOKIE_NAME, { ...options, path: LEGACY_USER_COOKIE_PATH });
+  res.cookie(USER_COOKIE_NAME, token, { ...options, maxAge });
 }
 
 function safeUser(user) {
@@ -69,7 +75,7 @@ async function requireUser(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"], audience: USER_AUDIENCE });
     if (decoded.role !== "user" || !mongoose.isValidObjectId(decoded.id)) {
       clearUserCookie(res);
       return res.status(401).json({ message: "Your session is invalid. Please log in again." });
@@ -96,6 +102,7 @@ module.exports = {
   USER_COOKIE_NAME,
   clearUserCookie,
   createUserToken,
+  readCookie,
   requireUser,
   safeUser,
   setUserCookie,

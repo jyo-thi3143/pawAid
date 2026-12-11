@@ -57,6 +57,7 @@ const continueToPaymentButton = document.getElementById("continue-to-payment");
 const orderConfirmation = document.getElementById("order-confirmation");
 const orderStatus = document.getElementById("order-status");
 const orderDetails = document.getElementById("order-details");
+const confirmCheckoutCancellation = document.getElementById("confirm-checkout-cancellation");
 const retryOrderStatus = document.getElementById("retry-order-status");
 const orderSignIn = document.getElementById("order-sign-in");
 const backToCartButton = document.getElementById("back-to-cart");
@@ -107,12 +108,17 @@ let currentPageId = "home";
 let dialogOpener = null;
 let currentUser = null;
 let currentCoordinates = null;
+let vetSearchVersion = 0;
+let locatingForVetSearch = false;
 let products = [];
 let productsLoaded = false;
 let productsLoading = false;
 let productsLoadingPromise = null;
 let productDialogOpener = null;
 let resumeOrderAfterSignIn = false;
+const authChangeStorageKey = "pawaid-auth-change";
+let checkoutStarting = false;
+let authRevision = 0;
 let productCartQuantities = readProductCart();
 updateCartIcon();
 
@@ -125,23 +131,31 @@ function updateCartIcon() {
 
 function readProductCart() {
   try {
-    return readCartState().quantities;
+    return cartQuantities(readCartState(currentUser?.id));
   } catch {
     return {};
   }
 }
 
 async function changeProductCart(update) {
+  const accountId = currentUser?.id;
   try {
-    productCartQuantities = await updateCartStorage(state => update(state.quantities));
+    const quantities = await updateCartStorage(accountId, cart => editCart(cart, update));
+    if (accountId !== currentUser?.id) return;
+    productCartQuantities = quantities;
   } catch {
-    // Keep the current page cart usable when browser storage is unavailable.
-    update(productCartQuantities);
+    productStatus.textContent = "Your cart could not be saved. Check browser storage and try again.";
   }
   renderProductCart();
 }
 
 window.addEventListener("storage", event => {
+  if (event.key === authChangeStorageKey) {
+    authRevision++;
+    setPublicUser(null);
+    loadCurrentUser();
+    return;
+  }
   if (event.key !== productCartStorageKey) return;
   productCartQuantities = readProductCart();
   renderProductCart();
@@ -182,8 +196,19 @@ function hasGuestChoiceBeenMade() {
   }
 }
 
+function signalAuthChange() {
+  try { localStorage.setItem(authChangeStorageKey, cartUUID()); } catch { /* Storage may be disabled. */ }
+}
+
 function setPublicUser(user) {
+  const changedAccount = currentUser?.id !== user?.id;
   currentUser = user;
+  productCartQuantities = readProductCart();
+  if (changedAccount && productCheckoutDialog.open) {
+    if (user) renderCheckoutOrderSummary();
+    else productCheckoutDialog.close();
+  }
+  renderProductCart();
   const isLoggedIn = Boolean(user && user.role === "user");
   publicAuthActions.hidden = isLoggedIn;
   publicUserProfile.hidden = !isLoggedIn;
@@ -220,10 +245,12 @@ function continueAsGuest() {
 }
 
 async function loadCurrentUser() {
+  const revision = authRevision;
   try {
     const response = await fetch("/api/auth/me", { credentials: "same-origin" });
     if (response.ok) {
       const user = await response.json();
+      if (revision !== authRevision) return;
       setPublicUser(user);
       setGuestChoiceMade();
       return;
@@ -232,8 +259,10 @@ async function loadCurrentUser() {
     // A failed session check leaves the public directory in guest mode.
   }
 
+  if (revision !== authRevision) return;
   setPublicUser(null);
-  if (!orderConfirmation.open && !hasGuestChoiceBeenMade()) openUserAuth("welcome");
+  const orderId = new URLSearchParams(location.search).get("order_id");
+  if (!/^[a-f\d]{24}$/i.test(orderId || "") && !hasGuestChoiceBeenMade()) openUserAuth("welcome");
 }
 
 async function submitUserAuthForm(form, endpoint, messageElement, body) {
@@ -255,7 +284,11 @@ async function submitUserAuthForm(form, endpoint, messageElement, body) {
       return false;
     }
 
+    // Only an explicit sign-in claims this browser's guest cart.
+    authRevision++;
+    await updateCartStorage(result.id, () => {}, true).catch(() => {});
     setPublicUser(result);
+    signalAuthChange();
     setGuestChoiceMade();
     form.reset();
     if (userAuthDialog.open) userAuthDialog.close();
@@ -345,8 +378,10 @@ document.getElementById("public-user-logout").addEventListener("click", async ev
     });
     if (!response.ok) throw new Error("Logout failed");
 
+    authRevision++;
     setGuestChoiceMade();
     setPublicUser(null);
+    signalAuthChange();
   } catch (error) {
     window.alert("Unable to log out right now. Please try again.");
   } finally {
@@ -355,7 +390,7 @@ document.getElementById("public-user-logout").addEventListener("click", async ev
 });
 
 setPublicUser(null);
-loadCurrentUser();
+const initialUserLoaded = loadCurrentUser();
 
 function displayCostTypes(vet) {
   const costTypes = Array.isArray(vet.costType) && vet.costType.length
@@ -528,8 +563,7 @@ function renderProductCart() {
   const activeProducts = new Map(products.map(product => [String(product._id), product]));
   const quantityTotal = Object.values(productCartQuantities).reduce((total, quantity) => total + quantity, 0);
   updateCartIcon();
-  proceedToCheckoutButton.disabled = quantityTotal === 0 ||
-    Object.entries(productCartQuantities).some(([id, quantity]) => !(activeProducts.get(id)?.stock >= quantity));
+  proceedToCheckoutButton.disabled = quantityTotal === 0;
   if (quantityTotal === 0) {
     productCartItems.innerHTML = '<p class="product-cart-empty">Your cart is empty.</p>';
     productCartSubtotal.textContent = "Subtotal: $0.00";
@@ -587,7 +621,7 @@ function renderCheckoutOrderSummary() {
 
   checkoutOrderSummary.innerHTML = rows.length ? rows.join("") : '<p class="product-cart-empty">Your cart is empty.</p>';
   checkoutSubtotal.textContent = `Subtotal: ${formatProductPrice(subtotalCents / 100)}`;
-  continueToPaymentButton.disabled = rows.length === 0;
+  continueToPaymentButton.disabled = checkoutStarting || rows.length === 0;
 }
 
 function renderCheckoutCustomerInfo() {
@@ -804,42 +838,48 @@ continueToPaymentButton.addEventListener("click", async () => {
     return;
   }
 
-  const items = Object.entries(productCartQuantities).map(
-    ([productId, quantity]) => ({
-      productId,
-      quantity
-    })
-  );
-
-  if (items.length === 0) {
-    return;
-  }
-
+  if (checkoutStarting) return;
+  checkoutStarting = true;
+  const accountId = currentUser.id;
   continueToPaymentButton.disabled = true;
   continueToPaymentButton.textContent = "Opening Stripe...";
 
   try {
+    const snapshot = await updateCartStorage(accountId, startCartCheckout);
+    if (!snapshot || accountId !== currentUser?.id) return;
     const response = await fetch("/api/stripe/create-checkout-session", {
       method: "POST",
       credentials: "same-origin",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ items })
+      body: JSON.stringify({ ...snapshot, accountId })
     });
 
     const data = await response.json();
 
-    if (!response.ok || !data.url) {
-      throw new Error(data.error || data.message || "Unable to start payment.");
+    if (accountId !== currentUser?.id) return;
+    if (data.newAttemptRequired) {
+      await updateCartStorage(accountId, cart => finishCartCheckout(cart, {
+        attemptId: snapshot.attemptId, status: "failed"
+      }));
     }
-
+    if (response.ok && data.status === "paid") {
+      window.location.href = `/?payment=success&order_id=${encodeURIComponent(data.orderId)}`;
+      return;
+    }
+    if (data.resumeUrl && window.confirm("An earlier checkout is open. Open it in Stripe to review or cancel it?")) {
+      window.location.href = data.resumeUrl;
+      return;
+    }
+    if (!response.ok || !data.url) throw new Error(data.error || data.message || "Unable to start payment.");
     window.location.href = data.url;
   } catch (error) {
-    console.error("Stripe checkout error:", error);
     alert(error.message || "Unable to start payment. Please try again.");
-    continueToPaymentButton.disabled = false;
+  } finally {
+    checkoutStarting = false;
     continueToPaymentButton.textContent = "Continue to Payment";
+    renderCheckoutOrderSummary();
   }
 });
 
@@ -907,36 +947,35 @@ navLinks[0].setAttribute("aria-current", "page");
 // Fetches vet listings from the API and displays them
 // ============================================================
 async function fetchVets(zip = "", service = "", coordinates = null, radiusMiles = Number(distanceRadius.value)) {
-  currentPage = 1;
-  // Build the URL — add filters if they exist
-  // e.g. http://localhost:5001/api/vets?zip=11226&service=vaccines
-  let url = API_URL;
-  const params = [];
-  if (zip)     params.push(`zip=${encodeURIComponent(zip)}`);
-  if (service) params.push(`service=${encodeURIComponent(service)}`);
+  const version = ++vetSearchVersion;
+  const params = new URLSearchParams();
+  if (zip) params.set("zip", zip);
+  if (service) params.set("service", service);
   if (coordinates) {
-    params.push(`lat=${encodeURIComponent(coordinates.latitude)}`);
-    params.push(`lng=${encodeURIComponent(coordinates.longitude)}`);
-    params.push(`radiusMiles=${encodeURIComponent(radiusMiles)}`);
+    params.set("lat", coordinates.latitude);
+    params.set("lng", coordinates.longitude);
+    params.set("radiusMiles", radiusMiles);
   }
-  if (params.length > 0) url += "?" + params.join("&");
 
+  let errorMessage = "Could not load vet listings. Please try again.";
   try {
-    // fetch() sends a GET request to the URL
-    // await pauses here until the server responds
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Failed to load listings");
+    const response = await fetch(params.size ? `${API_URL}?${params}` : API_URL);
+    if (version !== vetSearchVersion) return;
+    if (!response.ok) {
+      if (response.status === 400) errorMessage = "Check the ZIP code and search filters, then try again.";
+      throw new Error("Listing search failed");
+    }
 
-    // .json() converts the raw response into a JavaScript array
     const vets = await response.json();
-
+    if (version !== vetSearchVersion) return;
     currentVets = Array.isArray(vets) ? vets : [];
     currentPage = 1;
     renderCurrentPage();
-
-  } catch (error) {
-    // If fetch fails (e.g. server is off) show an error
-    vetContainer.innerHTML = "<p>Error loading listings. Is your server running?</p>";
+  } catch {
+    if (version !== vetSearchVersion) return;
+    const message = document.createElement("p");
+    message.textContent = errorMessage;
+    vetContainer.replaceChildren(message);
     currentVets = [];
     paginationBottom.innerHTML = "";
   }
@@ -1045,126 +1084,15 @@ function displayVets(vets) {
   vetContainer.innerHTML = html;
 }
 
-// Confirm that a vet listing is still accurate
-async function confirmVet(id) {
-  try {
-    const response = await fetch(`/api/vets/${id}/confirm`, {
-      method: "PUT"
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to confirm listing");
-    }
-
-    alert("✅ Thank you for helping keep PawAid accurate!");
-
-    // Refresh the listings so the new count appears
-    fetchVets(
-      zipInput.value.trim(),
-      serviceSelect.value,
-      currentCoordinates
-    );
-
-  } catch (error) {
-    alert("❌ Could not confirm this listing.");
-  }
-}
-// Show the report form
-function showReportForm(id) {
-  const form = document.getElementById(`report-form-${id}`);
-
-  if (form) {
-    form.style.display = "block";
-  }
+function stopLocatingForVetSearch() {
+  if (!locatingForVetSearch) return;
+  locatingForVetSearch = false;
+  nearbySearchBtn.disabled = false;
+  nearbySearchStatus.hidden = true;
 }
 
-
-// Hide the report form
-function hideReportForm(id) {
-  const form = document.getElementById(`report-form-${id}`);
-
-  if (form) {
-    form.style.display = "none";
-  }
-}
-
-
-// Submit a community report
-async function submitReport(id) {
-  try {
-
-    // Find the selected reason
-    const selectedReason = document.querySelector(
-      `input[name="reason-${id}"]:checked`
-    );
-
-    if (!selectedReason) {
-      alert("Please select a reason for your report.");
-      return;
-    }
-
-
-    // Get optional details
-    const detailsInput = document.getElementById(
-      `details-${id}`
-    );
-
-    const details = detailsInput
-      ? detailsInput.value.trim()
-      : "";
-
-
-    // Send report to backend
-    const response = await fetch(
-      `/api/vets/${id}/report`,
-      {
-        method: "POST",
-
-        headers: {
-          "Content-Type": "application/json"
-        },
-
-        body: JSON.stringify({
-          reason: selectedReason.value,
-          details: details
-        })
-      }
-    );
-
-
-    if (!response.ok) {
-      const error = await response.json();
-
-      throw new Error(
-        error.message || "Failed to submit report"
-      );
-    }
-
-
-    alert(
-      "✅ Thank you! Your report has been submitted."
-    );
-
-
-    // Hide the report form
-    hideReportForm(id);
-
-
-  } catch (error) {
-
-    alert(
-      "❌ Could not submit report: " +
-      error.message
-    );
-
-  }
-}
-
-
-// ============================================================
-// FUNCTION 3 — Handle search button click
-// ============================================================
 searchBtn.addEventListener("click", () => {
+  stopLocatingForVetSearch();
   // .trim() removes accidental spaces before/after
   const zip     = zipInput.value.trim();
   const service = serviceSelect.value;
@@ -1178,12 +1106,16 @@ nearbySearchBtn.addEventListener("click", () => {
     return;
   }
 
+  const version = ++vetSearchVersion;
+  locatingForVetSearch = true;
   currentCoordinates = null;
   nearbySearchBtn.disabled = true;
   nearbySearchStatus.textContent = "Finding your location…";
   nearbySearchStatus.hidden = false;
   navigator.geolocation.getCurrentPosition(
     position => {
+      if (version !== vetSearchVersion) return;
+      locatingForVetSearch = false;
       currentCoordinates = {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude
@@ -1194,6 +1126,8 @@ nearbySearchBtn.addEventListener("click", () => {
       fetchVets(zipInput.value.trim(), serviceSelect.value, currentCoordinates, radiusMiles);
     },
     () => {
+      if (version !== vetSearchVersion) return;
+      locatingForVetSearch = false;
       nearbySearchStatus.textContent = "We could not access your location. Check your browser permission and try again.";
       nearbySearchBtn.disabled = false;
     },
@@ -1213,6 +1147,7 @@ distanceRadius.addEventListener("change", () => {
 // FUNCTION 4 — Handle clear button click
 // ============================================================
 clearBtn.addEventListener("click", () => {
+  stopLocatingForVetSearch();
   zipInput.value      = "";
   serviceSelect.value = "";
   currentCoordinates = null;
@@ -1281,23 +1216,35 @@ submitForm.addEventListener("submit", async (e) => {
 // This runs immediately when app.js loads
 fetchVets();
 
-async function confirmOrderReturn() {
+async function confirmOrderReturn({ cancel = false } = {}) {
   const params = new URLSearchParams(location.search);
   const orderId = params.get("order_id");
   const payment = params.get("payment");
   if (!/^[a-f\d]{24}$/i.test(orderId || "") || !["success", "cancelled"].includes(payment)) return;
 
+  await initialUserLoaded;
+  const accountId = currentUser?.id;
   if (currentPageId !== "pet-essentials") navigateToPage("pet-essentials");
   if (!orderConfirmation.open) orderConfirmation.showModal();
   retryOrderStatus.hidden = true;
+  confirmCheckoutCancellation.hidden = true;
   orderSignIn.hidden = true;
   orderDetails.textContent = "";
-  orderStatus.textContent = payment === "cancelled" ? "Checking cancellation…" : "Confirming your payment…";
+  orderStatus.textContent = cancel ? "Cancelling checkout…" : "Checking payment status…";
   const endpoint = `/api/stripe/orders/${orderId}`;
 
   try {
-    if (payment === "cancelled") {
-      await fetch(`${endpoint}/cancel`, { method: "POST", credentials: "same-origin" }).catch(() => {});
+    if (cancel && payment === "cancelled") {
+      const response = await fetch(`${endpoint}/cancel`, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmed: true })
+      });
+      if (!response.ok && response.status !== 401) {
+        orderStatus.textContent = "Could not cancel checkout. Check the payment status before trying again.";
+        retryOrderStatus.hidden = false;
+        return;
+      }
     }
 
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -1325,8 +1272,13 @@ async function confirmOrderReturn() {
       if (order.status === "paid") {
         let cartUpdated = true;
         try {
-          productCartQuantities = await updateCartStorage(state => applyPaidOrder(state, order));
-          renderProductCart();
+          if (accountId && accountId === order.accountId && accountId === currentUser?.id) {
+            const quantities = await updateCartStorage(accountId, cart => finishCartCheckout(cart, order));
+            if (accountId === currentUser?.id) {
+              productCartQuantities = quantities;
+              renderProductCart();
+            }
+          }
         } catch {
           cartUpdated = false;
         }
@@ -1346,6 +1298,18 @@ async function confirmOrderReturn() {
 
       if (order.status === "cancelled" || order.status === "failed") {
         orderStatus.textContent = order.status === "cancelled" ? "Payment cancelled." : "Payment failed.";
+        if (accountId && accountId === order.accountId && accountId === currentUser?.id) {
+          await updateCartStorage(accountId, cart => finishCartCheckout(cart, order)).catch(() => {});
+        }
+        await productsLoadingPromise;
+        productsLoaded = false;
+        await loadProducts();
+        return;
+      }
+      if (payment === "cancelled" && !cancel) {
+        orderStatus.textContent = "Payment is pending. You can cancel if checkout is still open.";
+        confirmCheckoutCancellation.hidden = false;
+        retryOrderStatus.hidden = false;
         return;
       }
       if (!orderConfirmation.open || attempt === 7) break;
@@ -1359,7 +1323,8 @@ async function confirmOrderReturn() {
   retryOrderStatus.hidden = false;
 }
 
-retryOrderStatus.addEventListener("click", confirmOrderReturn);
+retryOrderStatus.addEventListener("click", () => confirmOrderReturn());
+confirmCheckoutCancellation.addEventListener("click", () => confirmOrderReturn({ cancel: true }));
 orderSignIn.addEventListener("click", () => {
   resumeOrderAfterSignIn = true;
   orderConfirmation.close();
