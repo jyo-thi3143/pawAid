@@ -260,15 +260,24 @@
           </div>
         </section>
 
-        <section id="checkout-payment-step" hidden>
-          <h3>Payment</h3>
-          <p>Stripe test checkout will be connected here.</p>
-          <button id="back-to-checkout" class="checkout-secondary-button" type="button">Back to Checkout</button>
-        </section>
       </div>
     </div>
   </dialog>
 
+  <dialog id="order-confirmation" class="vet-detail-dialog" aria-labelledby="order-confirmation-title">
+    <div class="vet-dialog-shell">
+      <div class="vet-dialog-header">
+        <h2 id="order-confirmation-title">Order Confirmation</h2>
+        <button id="close-order-confirmation" class="vet-dialog-close" type="button" aria-label="Close order confirmation">×</button>
+      </div>
+      <div class="vet-dialog-content">
+        <p id="order-status" role="status"></p>
+        <div id="order-details"></div>
+        <button id="order-sign-in" class="checkout-primary-button" type="button" hidden>Log In</button>
+        <button id="retry-order-status" class="checkout-secondary-button" type="button" hidden>Check payment status</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Clinic submission view for adding a new veterinary listing -->
   <section id="submit-clinic" class="page-section submit-section">
@@ -429,6 +438,7 @@
 
 
   <!-- Load app.js after the HTML so all page elements are available -->
+  <script src="cart.js"></script>
   <script src="app.js"></script>
 
 </body>

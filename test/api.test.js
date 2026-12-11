@@ -1,6 +1,18 @@
+jest.mock("stripe", () => {
+  const Stripe = jest.requireActual("stripe");
+  return Object.assign(jest.fn(() => ({
+    checkout: { sessions: { create: jest.fn(), retrieve: jest.fn(), expire: jest.fn() } }
+  })), { webhooks: Stripe.webhooks });
+});
+
+const Stripe = require("stripe");
+const stripe = new Stripe();
+Stripe.mockImplementation(() => stripe);
+const WEBHOOK_SECRET = "whsec_pawaid_automated_test";
+
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const request = require("supertest");
 const catalog = require("../server/data/petProducts.json");
 const { normalizeProductName, seedProducts } = require("../server/seedProducts");
@@ -18,13 +30,17 @@ let User;
 let Vet;
 let CommunityReport;
 let Product;
+let Order;
 let testAdminPasswordHash;
 
 beforeAll(async () => {
   // Use an ephemeral database. The application's MONGO_URI is never used here.
-  mongoServer = await MongoMemoryServer.create();
+  mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   process.env.MONGO_URI = mongoServer.getUri("pawaid_api_tests");
   process.env.JWT_SECRET = TEST_JWT_SECRET;
+  process.env.STRIPE_SECRET_KEY = "sk_test_pawaid_automated_test";
+  process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+  process.env.CLIENT_URL = "http://localhost:5001";
   process.env.ADMIN_USERNAME = TEST_ADMIN_USERNAME;
   testAdminPasswordHash = await bcrypt.hash(TEST_ADMIN_PASSWORD, 4);
   process.env.ADMIN_PASSWORD_HASH = testAdminPasswordHash;
@@ -35,11 +51,13 @@ beforeAll(async () => {
   Vet = require("../server/models/Vet");
   CommunityReport = require("../server/models/CommunityReport");
   Product = require("../server/models/Product");
-  await Promise.all([User.init(), Vet.init(), CommunityReport.init(), Product.init()]);
+  Order = require("../server/models/Order");
+  await Promise.all([Order.init(), User.init(), Vet.init(), CommunityReport.init(), Product.init()]);
 });
 
 beforeEach(async () => {
   await Promise.all([
+    Order.deleteMany({}),
     User.deleteMany({}),
     Vet.deleteMany({}),
     CommunityReport.deleteMany({}),
@@ -52,6 +70,9 @@ afterAll(async () => {
   if (mongoServer) await mongoServer.stop();
   delete process.env.MONGO_URI;
   delete process.env.JWT_SECRET;
+  delete process.env.STRIPE_SECRET_KEY;
+  delete process.env.STRIPE_WEBHOOK_SECRET;
+  delete process.env.CLIENT_URL;
   delete process.env.ADMIN_USERNAME;
   delete process.env.ADMIN_PASSWORD_HASH;
 });
@@ -117,7 +138,7 @@ describe("User authentication API", () => {
     const setCookie = response.headers["set-cookie"].join(";");
     expect(setCookie).toContain("HttpOnly");
     expect(setCookie).toContain("SameSite=Lax");
-    expect(setCookie).toContain("Path=/api/auth");
+    expect(setCookie).toContain("Path=/");
     expect((await agent.get("/api/auth/me")).status).toBe(200);
   });
 
@@ -457,5 +478,330 @@ describe("Admin authentication and listing workflow", () => {
     const permanentDelete = await request(app).delete(`/api/vets/${vet._id}/permanent`).set(auth);
     expect(permanentDelete.status).toBe(200);
     expect(await Vet.findById(vet._id)).toBeNull();
+  });
+});
+
+describe("Stripe test checkout and fulfillment", () => {
+  const checkoutPath = "/api/stripe/create-checkout-session";
+  let customer;
+  let product;
+  let sessionNumber;
+
+  beforeEach(async () => {
+    customer = request.agent(app);
+    await signup(customer);
+    product = await Product.create({
+      name: "Test Dog Food",
+      normalizedName: "test dog food",
+      category: "Dog Food",
+      price: 12.50,
+      stock: 4,
+      imageUrl: "https://example.test/food.jpg"
+    });
+    sessionNumber = 0;
+    stripe.checkout.sessions.create.mockReset().mockImplementation(async () => {
+      const id = `cs_test_${++sessionNumber}`;
+      return { id, url: `https://checkout.stripe.test/${id}`, livemode: false };
+    });
+    stripe.checkout.sessions.retrieve.mockReset();
+    stripe.checkout.sessions.expire.mockReset().mockResolvedValue({});
+  });
+
+  function checkout(agent = customer, items = [{ productId: String(product.id), quantity: 2, price: 0.01 }]) {
+    return agent.post(checkoutPath).send({ items });
+  }
+
+  function sessionFor(order, overrides = {}) {
+    return {
+      id: order.stripeSessionId,
+      mode: "payment",
+      livemode: false,
+      metadata: { orderId: order.id },
+      currency: order.currency,
+      amount_total: order.totalAmount,
+      status: "complete",
+      payment_status: "paid",
+      payment_intent: "pi_test",
+      ...overrides
+    };
+  }
+
+  function webhook(order, type = "checkout.session.completed", overrides = {}, validSignature = true) {
+    const payload = JSON.stringify({
+      type, livemode: false, created: Math.floor(Date.now() / 1000),
+      data: { object: sessionFor(order, overrides) }
+    }, null, 2);
+    const signature = Stripe.webhooks.generateTestHeaderString({
+      payload, secret: validSignature ? WEBHOOK_SECRET : "whsec_wrong"
+    });
+    return request(app).post("/api/stripe/webhook")
+      .set("Content-Type", "application/json").set("Stripe-Signature", signature).send(payload);
+  }
+
+  test("creates an owned pending order, prices it from MongoDB, and reserves stock", async () => {
+    const response = await checkout();
+    expect(response.status).toBe(200);
+    const order = await Order.findById(response.body.orderId);
+    expect(order).toMatchObject({ totalAmount: 2500, currency: "usd", status: "pending", stripeSessionId: "cs_test_1" });
+    expect(order.items[0]).toMatchObject({ name: product.name, quantity: 2, unitPrice: 1250 });
+    const [params] = stripe.checkout.sessions.create.mock.calls[0];
+    expect(params.metadata.orderId).toBe(order.id);
+    expect(params.line_items[0].price_data.unit_amount).toBe(1250);
+    expect(params.success_url).toContain(order.id);
+    expect(params.cancel_url).toContain(order.id);
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
+    const catalog = await request(app).get("/api/products");
+    expect(catalog.body[0].stock).toBe(2);
+    expect(catalog.body[0]).not.toHaveProperty("reservedStock");
+  });
+
+  test("rejects checkout without user authentication", async () => {
+    expect((await checkout(request(app))).status).toBe(401);
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(await Order.countDocuments()).toBe(0);
+  });
+
+  test("rejects malformed, missing, and duplicate products and invalid quantities", async () => {
+    for (const items of [
+      [], [null], [{ productId: "bad", quantity: 1 }],
+      [{ productId: new mongoose.Types.ObjectId().toString(), quantity: 1 }],
+      ...[0, -1, 1.5, "2", true].map(quantity => [{ productId: product.id, quantity }]),
+      [{ productId: product.id, quantity: 1 }, { productId: product.id.toUpperCase(), quantity: 1 }]
+    ]) {
+      expect((await checkout(customer, items)).status).toBe(400);
+    }
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  test("rejects insufficient and unknown stock", async () => {
+    expect((await checkout(customer, [{ productId: product.id, quantity: 5 }])).status).toBe(409);
+    await Product.updateOne({ _id: product.id }, { $set: { stock: null } });
+    expect((await checkout()).status).toBe(409);
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  test("concurrent customers cannot reserve the same stock", async () => {
+    const second = request.agent(app);
+    await signup(second, { username: "second", email: "second@example.test" });
+    const items = [{ productId: product.id, quantity: 3 }];
+    const results = await Promise.all([checkout(customer, items), checkout(second, items)]);
+    expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+    expect(await Order.countDocuments({ status: "pending" })).toBe(1);
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 3 });
+  });
+
+  test("logs safe Stripe diagnostics and marks the order failed without reserving inventory", async () => {
+    const sensitive = "sk_test_never_print customer@example.test mongodb://user:pass@host whsec_never_print";
+    const { errors } = jest.requireActual("stripe");
+    stripe.checkout.sessions.create.mockRejectedValueOnce(new errors.StripeInvalidRequestError({
+      message: sensitive, statusCode: 400, param: "expires_at", requestId: "req_testdiagnostics",
+      headers: { authorization: sensitive }
+    }));
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await checkout();
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: "Unable to create Stripe checkout session." });
+      expect(log.mock.calls).toHaveLength(1);
+      expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+        event: "stripe_checkout_failed",
+        stage: "create_stripe_session",
+        errorType: "StripeInvalidRequestError",
+        stripeParameter: "expires_at",
+        stripeRequestId: "req_testdiagnostics",
+        upstreamHttpStatus: 400,
+        pendingOrderCreated: true,
+        stripeSessionCreated: false
+      });
+      expect(log.mock.calls[0][0]).not.toMatch(/never_print|customer@example|mongodb:\/\//);
+    } finally {
+      log.mockRestore();
+    }
+    expect(await Order.findOne()).toMatchObject({ status: "failed", failedAt: expect.any(Date) });
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+  });
+
+  test("logs the failing reservation stage and rolls back stock when session linking fails", async () => {
+    const { MongoServerError } = mongoose.mongo;
+    const mongoError = new MongoServerError({ message: "mongodb://user:pass@host", code: 13 });
+    const update = jest.spyOn(Order, "updateOne").mockRejectedValueOnce(mongoError);
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await checkout()).status).toBe(500);
+      expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+        event: "stripe_checkout_failed",
+        stage: "link_order_to_stripe_session",
+        errorType: "MongoServerError",
+        code: 13,
+        stripeSessionCreated: true
+      });
+      expect(log.mock.calls[0][0]).not.toContain("user:pass");
+      expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith("cs_test_1");
+      expect(await Order.findOne()).toMatchObject({ status: "failed" });
+      expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+    } finally {
+      update.mockRestore();
+      log.mockRestore();
+    }
+  });
+
+  test("verifies raw webhook signatures and updates inventory exactly once across concurrent deliveries", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    expect((await webhook(order, undefined, {}, false)).status).toBe(400);
+    expect((await Order.findById(order.id)).status).toBe("pending");
+    const results = await Promise.all([webhook(order), webhook(order), webhook(order)]);
+    expect(results.map(result => result.status)).toEqual([200, 200, 200]);
+    expect(await Order.findById(order.id)).toMatchObject({
+      status: "paid", stripePaymentIntentId: "pi_test", paidAt: expect.any(Date)
+    });
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 2, reservedStock: 0 });
+  });
+
+  test("rejects signed session details that do not match the pending order", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const details of [{ id: "cs_other" }, { amount_total: 1 }, { currency: "eur" }]) {
+        expect((await webhook(order, undefined, details)).status).toBe(400);
+      }
+    } finally {
+      log.mockRestore();
+    }
+    expect((await Order.findById(order.id)).status).toBe("pending");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
+  });
+
+  test("waits for asynchronous payment success after unpaid checkout completion", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    expect((await webhook(order, undefined, { payment_status: "unpaid" })).status).toBe(200);
+    expect(await Order.findById(order.id)).toMatchObject({
+      status: "pending", stripePaymentIntentId: "pi_test"
+    });
+    expect((await webhook(order, "checkout.session.async_payment_succeeded")).status).toBe(200);
+    expect((await Order.findById(order.id)).status).toBe("paid");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 2, reservedStock: 0 });
+  });
+
+  test.each([
+    ["checkout.session.async_payment_failed", "complete", "failed"],
+    ["checkout.session.expired", "expired", "cancelled"]
+  ])("%s releases reserved stock without reducing inventory", async (event, sessionStatus, orderStatus) => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    expect((await webhook(order, event, { status: sessionStatus, payment_status: "unpaid" })).status).toBe(200);
+    expect((await Order.findById(order.id)).status).toBe(orderStatus);
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+  });
+
+  test("cancelling expires the Stripe session and releases stock", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    const unpaid = { payment_status: "unpaid", payment_intent: null };
+    stripe.checkout.sessions.retrieve.mockResolvedValueOnce(sessionFor(order, { ...unpaid, status: "open" }));
+    stripe.checkout.sessions.expire.mockResolvedValueOnce(sessionFor(order, { ...unpaid, status: "expired" }));
+    expect((await customer.post(`/api/stripe/orders/${order.id}/cancel`)).status).toBe(204);
+    expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith(order.stripeSessionId);
+    expect((await Order.findById(order.id)).status).toBe("cancelled");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 0 });
+  });
+
+  function paidSessionFor(order, overrides = {}) {
+    return sessionFor(order, {
+      payment_intent: {
+        id: "pi_test", status: "succeeded", livemode: false,
+        amount_received: order.totalAmount, currency: order.currency
+      },
+      ...overrides
+    });
+  }
+
+  test("recovers a missed webhook from Stripe and makes subsequent recovery or webhook delivery a no-op", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    const path = `/api/stripe/orders/${order.id}/reconcile`;
+    stripe.checkout.sessions.retrieve.mockResolvedValueOnce(paidSessionFor(order));
+
+    const recovered = await customer.post(path).send({ sessionId: "cs_untrusted" });
+    expect(recovered.status).toBe(200);
+    expect(recovered.body).toMatchObject({ orderId: order.id, status: "paid", totalAmount: 2500 });
+    expect(stripe.checkout.sessions.retrieve).toHaveBeenCalledWith(
+      order.stripeSessionId, { expand: ["payment_intent"] }, expect.any(Object)
+    );
+    expect((await customer.post(path)).body.status).toBe("paid");
+    expect((await webhook(order)).status).toBe(200);
+    expect(stripe.checkout.sessions.retrieve).toHaveBeenCalledTimes(1);
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 2, reservedStock: 0 });
+  });
+
+  test("concurrent reconciliation and webhook fulfillment decrement inventory once", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    let releaseStripe;
+    let markRetrieving;
+    const retrieving = new Promise(resolve => { markRetrieving = resolve; });
+    stripe.checkout.sessions.retrieve.mockImplementationOnce(() => new Promise(resolve => {
+      releaseStripe = () => resolve(paidSessionFor(order));
+      markRetrieving();
+    }));
+    const reconciling = customer.post(`/api/stripe/orders/${order.id}/reconcile`).then(response => response);
+    await retrieving;
+
+    try {
+      expect((await webhook(order)).status).toBe(200);
+    } finally {
+      releaseStripe();
+    }
+    expect((await reconciling).body.status).toBe("paid");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 2, reservedStock: 0 });
+  });
+
+  test("keeps unpaid orders pending and rejects mismatched Stripe payment details", async () => {
+    const { body } = await checkout();
+    const order = await Order.findById(body.orderId);
+    const path = `/api/stripe/orders/${order.id}/reconcile`;
+    stripe.checkout.sessions.retrieve.mockResolvedValueOnce(sessionFor(order, {
+      payment_status: "unpaid", payment_intent: null
+    }));
+    expect((await customer.post(path)).body.status).toBe("pending");
+
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const overrides of [
+        { id: "cs_wrong" }, { metadata: { orderId: "wrong" } },
+        { amount_total: 1 }, { currency: "eur" }, { livemode: true },
+        { payment_intent: { ...paidSessionFor(order).payment_intent, amount_received: 1 } },
+        { payment_intent: { ...paidSessionFor(order).payment_intent, status: "processing" } }
+      ]) {
+        stripe.checkout.sessions.retrieve.mockResolvedValueOnce(paidSessionFor(order, overrides));
+        expect((await customer.post(path)).status).toBe(502);
+      }
+      stripe.checkout.sessions.retrieve.mockRejectedValueOnce(new Error("Stripe unavailable"));
+      expect((await customer.post(path)).status).toBe(502);
+    } finally {
+      log.mockRestore();
+    }
+    expect((await Order.findById(order.id)).status).toBe("pending");
+    expect(await Product.findById(product.id)).toMatchObject({ stock: 4, reservedStock: 2 });
+  });
+
+  test("only the authenticated owner can view or cancel an order", async () => {
+    const { body } = await checkout();
+    const path = `/api/stripe/orders/${body.orderId}`;
+    const other = request.agent(app);
+    await signup(other, { username: "other", email: "other@example.test" });
+    expect((await request(app).get(path)).status).toBe(401);
+    expect((await other.get(path)).status).toBe(404);
+    expect((await other.post(`${path}/cancel`)).status).toBe(404);
+    expect((await request(app).post(`${path}/reconcile`)).status).toBe(401);
+    expect((await other.post(`${path}/reconcile`)).status).toBe(404);
+    expect(stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+    const result = await customer.get(path);
+    expect(result.status).toBe(200);
+    expect(result.headers["cache-control"]).toBe("no-store");
+    expect(result.body).toMatchObject({ orderId: body.orderId, status: "pending", totalAmount: 2500 });
+    expect(result.body).not.toHaveProperty("stripeSessionId");
   });
 });

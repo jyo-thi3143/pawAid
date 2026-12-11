@@ -37,6 +37,7 @@ const productSchema = new mongoose.Schema(
     description: { type: String, default: null, maxlength: 1000 },
     // null means inventory is unknown; it must not be presented as in stock.
     stock: { type: Number, default: null, min: 0 },
+    reservedStock: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true }
   },
   { timestamps: true }
